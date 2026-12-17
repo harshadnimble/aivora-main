@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "rm -rf .next && next dev",
     "build": "next build",
+    "test:otp": "node tests/otpCore.test.mjs",
     "start": "next start",
     "lint": "next lint",
     "preview:cloudflare": "opennextjs-cloudflare build && opennextjs-cloudflare preview",

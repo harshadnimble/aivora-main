@@ -29,6 +29,12 @@ const DATA_FILE = path.join(DATA_DIR, "codepalette-auth.json");
 let writeChain: Promise<void> = Promise.resolve();
 
 async function readStore(): Promise<LocalAuthStoreData> {
+  // File storage is for development only; production must use Supabase.
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "Supabase is not configured. Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.",
+    );
+  }
   try {
     const raw = await fs.readFile(DATA_FILE, "utf8");
     const parsed = JSON.parse(raw) as Partial<LocalAuthStoreData>;

@@ -4,6 +4,7 @@ import {
   isEmailDeliveryConfigured,
   sendOtpVerificationEmail,
 } from "@/lib/emailService";
+import { logError } from "@/lib/logError";
 import {
   deleteOtpChallenge,
   isValidEmail,
@@ -83,11 +84,11 @@ export async function POST(req: Request) {
       await sendOtpVerificationEmail(email, issued.otp);
     } catch (mailErr) {
       await deleteOtpChallenge(issued.challengeId);
-      const message =
-        mailErr instanceof Error
-          ? mailErr.message
-          : "Could not deliver verification email.";
-      return NextResponse.json({ error: message }, { status: 502 });
+      logError("OTP delivery failed", mailErr);
+      return NextResponse.json(
+        { error: "Could not send your verification code. Please try again." },
+        { status: 502, headers: { "Cache-Control": "no-store" } },
+      );
     }
 
     return NextResponse.json(
@@ -102,8 +103,10 @@ export async function POST(req: Request) {
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "Failed to start verification.";
-    return NextResponse.json({ error: message }, { status: 500 });
+    logError("OTP request failed", err);
+    return NextResponse.json(
+      { error: "Could not start verification. Please try again later." },
+      { status: 500, headers: { "Cache-Control": "no-store" } },
+    );
   }
 }

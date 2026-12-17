@@ -13,12 +13,12 @@ export async function getServerSession(): Promise<VerifiedSession | null> {
   const session = await verifySessionToken(token);
   if (!session) return null;
 
-  if (!isSupabaseConfigured()) {
-    const user = await localGetUserById(session.userId);
-    return user?.account_status === "active" ? session : null;
-  }
-
   try {
+    if (!isSupabaseConfigured()) {
+      const user = await localGetUserById(session.userId);
+      return user?.account_status === "active" ? session : null;
+    }
+
     const { data: user, error } = await getSupabaseAdmin()
       .from("users")
       .select("account_status")

@@ -1,14 +1,17 @@
+import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { extractRequestContext } from "@/lib/deviceParser";
 import {
   isEmailDeliveryConfigured,
   sendAdminLoginNotification,
 } from "@/lib/emailService";
+import { logError } from "@/lib/logError";
 import {
   isValidEmail,
   normalizeEmail,
   verifyAndConsumeOtp,
 } from "@/lib/otpService";
+import { GOOGLE_PENDING_COOKIE, openPendingGoogle } from "@/lib/pendingGoogle";
 import {
   SESSION_COOKIE,
   SESSION_TTL_MS,
@@ -55,10 +58,22 @@ export async function POST(req: Request) {
     }
 
     const context = extractRequestContext(req);
+    const pending = openPendingGoogle(
+      (await cookies()).get(GOOGLE_PENDING_COOKIE)?.value,
+    );
+    const google = pending?.email === verified.email ? pending : null;
     const { user, event, loginType } = await recordSuccessfulLogin(
       verified.email,
       context,
       true,
+      google
+        ? {
+            fullName: google.fullName,
+            avatarUrl: google.avatarUrl,
+            googleId: google.googleId,
+            authProvider: "google",
+          }
+        : undefined,
     );
 
     const { token, session } = await signSessionToken({
@@ -77,7 +92,7 @@ export async function POST(req: Request) {
           loginAtIso: event.login_at,
           accountCreatedAtIso: user.created_at,
           loginType,
-          loginMethod: "Email OTP",
+          loginMethod: google ? "Google" : "Email OTP",
           deviceType: context.deviceType,
           browser: context.browser,
           os: context.os,
@@ -85,7 +100,7 @@ export async function POST(req: Request) {
           eventId: event.id,
         });
       } catch (err) {
-        console.error("[CodePalette] Admin login notification failed:", err);
+        logError("Login record email failed", err);
       }
     }
 
@@ -99,6 +114,7 @@ export async function POST(req: Request) {
           signedInAt: session.signedInAt,
           loginCount: user.login_count,
           loginType,
+          provider: google ? "google" : "email-otp",
         },
       },
       { headers: { "Cache-Control": "no-store" } },
@@ -111,11 +127,19 @@ export async function POST(req: Request) {
       path: "/",
       maxAge: Math.floor(SESSION_TTL_MS / 1000),
     });
+    res.cookies.delete(GOOGLE_PENDING_COOKIE);
     return res;
   } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "Could not complete sign-in.";
-    const status = /suspended/i.test(message) ? 403 : 500;
-    return NextResponse.json({ error: message }, { status });
+    if (err instanceof Error && /suspended/i.test(err.message)) {
+      return NextResponse.json(
+        { error: "This account has been suspended." },
+        { status: 403 },
+      );
+    }
+    logError("OTP sign-in failed", err);
+    return NextResponse.json(
+      { error: "Could not complete sign-in. Please try again later." },
+      { status: 500 },
+    );
   }
 }

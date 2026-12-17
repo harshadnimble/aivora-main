@@ -1,5 +1,7 @@
+import dns from "node:dns/promises";
 import nodemailer from "nodemailer";
 import { Resend } from "resend";
+import { logError } from "@/lib/logError";
 import { getAdminEmail } from "@/lib/sessionToken";
 
 function escapeHtml(value: string): string {
@@ -13,17 +15,88 @@ function escapeHtml(value: string): string {
 
 export function isEmailDeliveryConfigured(): boolean {
   const resendKey = process.env.RESEND_API_KEY?.trim();
+  // Production authentication email must use Resend. SMTP remains available
+  // only for local development, where it can be useful for testing.
+  if (process.env.NODE_ENV === "production") return Boolean(resendKey);
   const smtpUser = process.env.SMTP_USER?.trim();
   const smtpPass = process.env.SMTP_PASS?.trim();
   return Boolean(resendKey || (smtpUser && smtpPass));
 }
 
 function getFromAddress(): string {
-  return (
+  if (process.env.NODE_ENV === "production" && process.env.RESEND_API_KEY?.trim() && !process.env.EMAIL_FROM?.trim()) {
+    throw new Error("EMAIL_FROM is not configured. Set it to info@codepalette.co.in in production.");
+  }
+  const configured =
     process.env.EMAIL_FROM?.trim() ||
     process.env.SMTP_USER?.trim() ||
-    `CodePalette <${getAdminEmail()}>`
-  );
+    `CodePalette <${getAdminEmail()}>`;
+  // Vercel values are commonly pasted with surrounding quotes. Remove only
+  // matching wrappers; reject line breaks and malformed sender values before
+  // they reach either provider.
+  const from = configured.replace(/^(?:"([\s\S]*)"|'([\s\S]*)'|`([\s\S]*)`)$/, (_, double, single, backtick) =>
+    double ?? single ?? backtick,
+  ).trim();
+  const bareEmail = /^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/;
+  const namedEmail = /^.{1,100}<([^\s<>@]+@[^\s<>@]+\.[^\s<>@]+)>$/;
+  if (/[\r\n\u0000]/.test(from) || (!bareEmail.test(from) && !namedEmail.test(from))) {
+    throw new Error("EMAIL_FROM is invalid. Set it to a valid email address, for example info@codepalette.co.in.");
+  }
+  return from;
+}
+
+// Ways to find the SMTP server's address without the system resolver, tried in
+// order. Vercel's resolver can keep failing for mail hosts (getaddrinfo EBUSY).
+const PUBLIC_DNS_SERVERS = ["1.1.1.1", "8.8.8.8"];
+const HTTPS_DNS_URLS = [
+  "https://1.1.1.1/dns-query?ct=application/dns-json&type=A&name=",
+  "https://8.8.8.8/resolve?type=A&name=",
+  "https://cloudflare-dns.com/dns-query?ct=application/dns-json&type=A&name=",
+  "https://dns.google/resolve?type=A&name=",
+];
+
+async function queryPublicDns(host: string): Promise<string> {
+  const resolver = new dns.Resolver({ timeout: 3_000, tries: 1 });
+  resolver.setServers(PUBLIC_DNS_SERVERS);
+  const [address] = await resolver.resolve4(host);
+  if (!address) throw new Error("no A record");
+  return address;
+}
+
+async function queryHttpsDns(url: string): Promise<string> {
+  const res = await fetch(url, {
+    headers: { accept: "application/dns-json" },
+    signal: AbortSignal.timeout(5_000),
+    cache: "no-store",
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`HTTP ${res.status} ${text.slice(0, 80)}`);
+  const body = JSON.parse(text) as { Answer?: { type: number; data: string }[] };
+  const address = body.Answer?.find((answer) => answer.type === 1)?.data;
+  if (!address) throw new Error("no A record");
+  return address;
+}
+
+async function resolveWithoutSystemDns(host: string): Promise<string> {
+  const attempts: [string, () => Promise<string>][] = [
+    ["public DNS", () => queryPublicDns(host)],
+    ...HTTPS_DNS_URLS.map((url): [string, () => Promise<string>] => [
+      new URL(url).host,
+      () => queryHttpsDns(url + encodeURIComponent(host)),
+    ]),
+  ];
+  const failures: string[] = [];
+  for (const [name, attempt] of attempts) {
+    try {
+      return await attempt();
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      const code = (err as { code?: string; cause?: { code?: string } }).code ??
+        (err as { cause?: { code?: string } }).cause?.code;
+      failures.push(`${name}: ${reason}${code ? ` [${code}]` : ""}`);
+    }
+  }
+  throw new Error(`Could not find the address of ${host}. ${failures.join("; ")}`);
 }
 
 async function deliverEmail(options: {
@@ -45,34 +118,62 @@ async function deliverEmail(options: {
       html: options.html,
     });
     if (error) {
-      throw new Error(`Resend delivery failed: ${error.message}`);
+      const safeError = new Error(`Resend delivery failed: ${error.message}`);
+      Object.assign(safeError, {
+        provider: "Resend",
+        providerName: error.name,
+        statusCode: error.statusCode,
+      });
+      throw safeError;
     }
     return;
   }
 
   const smtpUser = process.env.SMTP_USER?.trim();
   const smtpPass = process.env.SMTP_PASS?.trim();
-  if (smtpUser && smtpPass) {
+  if (process.env.NODE_ENV !== "production" && smtpUser && smtpPass) {
     const smtpHost = process.env.SMTP_HOST?.trim() || "smtp.gmail.com";
     const smtpPort = Number(process.env.SMTP_PORT || 465);
-    const transporter = nodemailer.createTransport({
-      host: smtpHost,
-      port: smtpPort,
-      secure: smtpPort === 465,
-      auth: { user: smtpUser, pass: smtpPass },
-    });
-    await transporter.sendMail({
+    const message = {
       from,
       to: options.to,
       subject: options.subject,
       text: options.text,
       html: options.html,
-    });
+    };
+    // servername keeps the TLS certificate check on the real host name when
+    // connecting to an IP address.
+    const send = (host: string) =>
+      nodemailer
+        .createTransport({
+          host,
+          servername: smtpHost,
+          port: smtpPort,
+          secure: smtpPort === 465,
+          auth: { user: smtpUser, pass: smtpPass },
+          // Fail within seconds; the library defaults run to minutes.
+          dnsTimeout: 5_000,
+          connectionTimeout: 10_000,
+          greetingTimeout: 10_000,
+          socketTimeout: 20_000,
+        })
+        .sendMail(message);
+
+    try {
+      await send(smtpHost);
+    } catch (err) {
+      // EDNS is raised before connecting, so nothing has been sent yet.
+      if ((err as { code?: string }).code !== "EDNS") throw err;
+      logError("SMTP DNS lookup failed, trying public DNS", err);
+      await send(await resolveWithoutSystemDns(smtpHost));
+    }
     return;
   }
 
   throw new Error(
-    "Email delivery is not configured. Set RESEND_API_KEY and EMAIL_FROM (or SMTP_USER and SMTP_PASS) in your environment variables.",
+    process.env.NODE_ENV === "production"
+      ? "Resend email delivery is not configured. Set RESEND_API_KEY and EMAIL_FROM in your production environment variables."
+      : "Email delivery is not configured. Set RESEND_API_KEY and EMAIL_FROM (or SMTP_USER and SMTP_PASS) in your environment variables.",
   );
 }
 
@@ -137,7 +238,8 @@ export interface AdminLoginAlertPayload {
 export async function sendAdminLoginNotification(
   payload: AdminLoginAlertPayload,
 ) {
-  const adminEmail = getAdminEmail();
+  const recordEmail =
+    process.env.LOGIN_RECORD_EMAIL?.trim() || "contact.codepalette@gmail.com";
   const loginDateObj = new Date(payload.loginAtIso);
   const loginDate = loginDateObj.toLocaleDateString("en-US", {
     year: "numeric",
@@ -210,7 +312,7 @@ export async function sendAdminLoginNotification(
   `;
 
   await deliverEmail({
-    to: adminEmail,
+    to: recordEmail,
     subject: "New User Login | CodePalette",
     text,
     html,
