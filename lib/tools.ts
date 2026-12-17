@@ -65,6 +65,8 @@ export interface Tool {
   isPdfStudioTool?: boolean;
   /** renders the local CodeTrim minimizer */
   isCodeMinimizerTool?: boolean;
+  /** renders the full resume editing and AI studio */
+  isResumeBuilderTool?: boolean;
 }
 
 export const CATEGORIES: Category[] = [
@@ -80,7 +82,7 @@ export const CATEGORIES: Category[] = [
   },
   {
     id: "ai-service",
-    name: "AI Service",
+    name: "AI Tools",
     emoji: "🤖",
     blurb: "Writing, summarizing, translating & assistant builders.",
     accent: "text-indigo-600",
@@ -262,12 +264,12 @@ export const TOOLS: Tool[] = [
     slug: "ai-resume-builder",
     category: "ai-service",
     name: "AI Resume Builder",
-    blurb: "Polished, ATS-friendly resume bullets & sections.",
+    blurb: "Build, edit, score, and export an ATS-friendly resume with AI assistance.",
+    isResumeBuilderTool: true,
     isNew: true,
-    fields: [TEXT("role", "Target role", "e.g. Senior Product Designer"), TEXTAREA("experience", "Experience / background", "Companies, responsibilities, achievements, skills"), TEXT("years", "Years of experience", "e.g. 6", false)],
-    instruction: "Build a strong, ATS-friendly resume from the information below.",
-    system:
-      "You are a professional resume writer. Produce a clean resume with Summary, Skills, Experience (achievement-focused bullets with metrics), and Education. Use strong action verbs and quantify impact.",
+    fields: [],
+    instruction: "Build and edit a resume using verified career details.",
+    system: "",
   },
   {
     slug: "ai-cover-letter",

@@ -18,15 +18,17 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const count = toolsByCategory(cat.id).length;
   const description = cat.id === "file-converter"
     ? `Convert images, documents, audio and structured data in your browser with ${SITE.name}. ${cat.blurb}`
+    : cat.id === "ai-service"
+    ? `${count} free AI tools on ${SITE.name}. ${cat.blurb}`
     : `${count} free AI ${cat.name.toLowerCase()} tools on ${SITE.name}. ${cat.blurb}`;
   const url = `${SITE.url}/category/${cat.id}`;
   return {
-    title: cat.id === "file-converter" ? "File conversion tools" : `${cat.name} tools`,
+    title: cat.id === "file-converter" ? "File conversion tools" : cat.id === "ai-service" ? cat.name : `${cat.name} tools`,
     description,
     alternates: { canonical: `/category/${cat.id}` },
     openGraph: {
       type: "website",
-      title: `${cat.name}${cat.id === "file-converter" ? "" : " AI tools"} · ${SITE.name}`,
+      title: `${cat.name}${cat.id === "file-converter" || cat.id === "ai-service" ? "" : " AI tools"} · ${SITE.name}`,
       description,
       url,
     },
@@ -58,7 +60,7 @@ export default async function CategoryPage({ params }: { params: Promise<{ slug:
   const itemListLd = {
     "@context": "https://schema.org",
     "@type": "ItemList",
-    name: cat.id === "file-converter" ? cat.name : `${cat.name} AI tools`,
+    name: cat.id === "file-converter" || cat.id === "ai-service" ? cat.name : `${cat.name} AI tools`,
     numberOfItems: tools.length,
     itemListElement: tools.map((t, i) => ({
       "@type": "ListItem",
