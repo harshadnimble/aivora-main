@@ -1,3 +1,4 @@
+import dns from "node:dns/promises";
 import nodemailer from "nodemailer";
 import { Resend } from "resend";
 import { logError } from "@/lib/logError";
@@ -27,32 +28,58 @@ function getFromAddress(): string {
   );
 }
 
-// Public DNS-over-HTTPS services, reached by IP address so that no lookup is needed.
-const HTTPS_DNS_SERVICES = [
-  (host: string) => `https://1.1.1.1/dns-query?name=${encodeURIComponent(host)}&type=A`,
-  (host: string) => `https://8.8.8.8/resolve?name=${encodeURIComponent(host)}&type=A`,
+// Ways to find the SMTP server's address without the system resolver, tried in
+// order. Vercel's resolver can keep failing for mail hosts (getaddrinfo EBUSY).
+const PUBLIC_DNS_SERVERS = ["1.1.1.1", "8.8.8.8"];
+const HTTPS_DNS_URLS = [
+  "https://1.1.1.1/dns-query?ct=application/dns-json&type=A&name=",
+  "https://8.8.8.8/resolve?type=A&name=",
+  "https://cloudflare-dns.com/dns-query?ct=application/dns-json&type=A&name=",
+  "https://dns.google/resolve?type=A&name=",
 ];
 
-// Vercel's system resolver can keep failing for mail hosts (getaddrinfo EBUSY)
-// while HTTPS works, so the SMTP server's address is looked up over HTTPS instead.
-async function resolveOverHttps(host: string): Promise<string> {
-  let lastError: unknown = new Error(`No address found for ${host}`);
-  for (const service of HTTPS_DNS_SERVICES) {
+async function queryPublicDns(host: string): Promise<string> {
+  const resolver = new dns.Resolver({ timeout: 3_000, tries: 1 });
+  resolver.setServers(PUBLIC_DNS_SERVERS);
+  const [address] = await resolver.resolve4(host);
+  if (!address) throw new Error("no A record");
+  return address;
+}
+
+async function queryHttpsDns(url: string): Promise<string> {
+  const res = await fetch(url, {
+    headers: { accept: "application/dns-json" },
+    signal: AbortSignal.timeout(5_000),
+    cache: "no-store",
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`HTTP ${res.status} ${text.slice(0, 80)}`);
+  const body = JSON.parse(text) as { Answer?: { type: number; data: string }[] };
+  const address = body.Answer?.find((answer) => answer.type === 1)?.data;
+  if (!address) throw new Error("no A record");
+  return address;
+}
+
+async function resolveWithoutSystemDns(host: string): Promise<string> {
+  const attempts: [string, () => Promise<string>][] = [
+    ["public DNS", () => queryPublicDns(host)],
+    ...HTTPS_DNS_URLS.map((url): [string, () => Promise<string>] => [
+      new URL(url).host,
+      () => queryHttpsDns(url + encodeURIComponent(host)),
+    ]),
+  ];
+  const failures: string[] = [];
+  for (const [name, attempt] of attempts) {
     try {
-      const res = await fetch(service(host), {
-        headers: { accept: "application/dns-json" },
-        signal: AbortSignal.timeout(5_000),
-        cache: "no-store",
-      });
-      if (!res.ok) throw new Error(`HTTPS DNS returned ${res.status}`);
-      const body = (await res.json()) as { Answer?: { type: number; data: string }[] };
-      const address = body.Answer?.find((answer) => answer.type === 1)?.data;
-      if (address) return address;
+      return await attempt();
     } catch (err) {
-      lastError = err;
+      const reason = err instanceof Error ? err.message : String(err);
+      const code = (err as { code?: string; cause?: { code?: string } }).code ??
+        (err as { cause?: { code?: string } }).cause?.code;
+      failures.push(`${name}: ${reason}${code ? ` [${code}]` : ""}`);
     }
   }
-  throw lastError;
+  throw new Error(`Could not find the address of ${host}. ${failures.join("; ")}`);
 }
 
 async function deliverEmail(options: {
@@ -114,8 +141,8 @@ async function deliverEmail(options: {
     } catch (err) {
       // EDNS is raised before connecting, so nothing has been sent yet.
       if ((err as { code?: string }).code !== "EDNS") throw err;
-      logError("SMTP DNS lookup failed, retrying via HTTPS DNS", err);
-      await send(await resolveOverHttps(smtpHost));
+      logError("SMTP DNS lookup failed, trying public DNS", err);
+      await send(await resolveWithoutSystemDns(smtpHost));
     }
     return;
   }
