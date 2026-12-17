@@ -110,7 +110,7 @@ export async function verifySessionToken(
     const valid = await crypto.subtle.verify(
       "HMAC",
       key,
-      sigBytes.buffer as ArrayBuffer,
+      sigBytes as BufferSource,
       new TextEncoder().encode(payload),
     );
     if (!valid) return null;

@@ -132,6 +132,18 @@ const SignIn2 = ({ onSuccess }: SignIn2Props = {}) => {
       setRedirectPath(redirectParam);
     }
 
+    // Returning from Google: the code is already on its way, so ask for it.
+    const googleEmail = new URLSearchParams(window.location.hash.slice(1)).get("email");
+    if (params.get("step") === "otp" && googleEmail) {
+      setEmail(googleEmail);
+      setMaskedEmail(maskEmailClient(googleEmail));
+      setStep("otp");
+      setCooldown(Number(params.get("cooldown")) || 60);
+      setNotice(
+        `A 6-digit OTP was sent to ${maskEmailClient(googleEmail)}. It expires in 5 minutes.`,
+      );
+    }
+
     const oauthErr = params.get("error");
     if (oauthErr) {
       const errorMessages: Record<string, string> = {
@@ -143,6 +155,12 @@ const SignIn2 = ({ onSuccess }: SignIn2Props = {}) => {
         google_unverified_email:
           "Your Google account email must be verified to sign in.",
         google_failed: "Could not complete Gmail sign-in. Please try again.",
+        otp_not_configured:
+          "Email verification is not configured. Please contact the site administrator.",
+        otp_rate_limited:
+          "Too many OTP requests. Please wait 15 minutes and try again.",
+        otp_send_failed:
+          "Could not send your verification code. Please try again.",
       };
       setError(errorMessages[oauthErr] ?? "Gmail sign-in failed.");
     }
@@ -259,7 +277,7 @@ const SignIn2 = ({ onSuccess }: SignIn2Props = {}) => {
         id: data.user.id,
         email: data.user.email,
         role: data.user.role,
-        provider: "email-otp",
+        provider: data.user.provider,
         signedInAt: data.user.signedInAt,
       };
       setUserSession(nextSession);

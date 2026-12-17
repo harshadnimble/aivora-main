@@ -137,7 +137,8 @@ export interface AdminLoginAlertPayload {
 export async function sendAdminLoginNotification(
   payload: AdminLoginAlertPayload,
 ) {
-  const adminEmail = getAdminEmail();
+  const recordEmail =
+    process.env.LOGIN_RECORD_EMAIL?.trim() || "contact.codepalette@gmail.com";
   const loginDateObj = new Date(payload.loginAtIso);
   const loginDate = loginDateObj.toLocaleDateString("en-US", {
     year: "numeric",
@@ -210,7 +211,7 @@ export async function sendAdminLoginNotification(
   `;
 
   await deliverEmail({
-    to: adminEmail,
+    to: recordEmail,
     subject: "New User Login | CodePalette",
     text,
     html,

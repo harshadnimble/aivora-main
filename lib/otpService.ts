@@ -204,11 +204,15 @@ export async function issueOtpChallenge(params: {
     }
   }
 
-  await supabase
+  const { error: supersedeErr } = await supabase
     .from("otp_challenges")
     .update({ used_at: new Date(now).toISOString() })
     .eq("email", normalized)
     .is("used_at", null);
+
+  if (supersedeErr) {
+    throw new Error(`Database error replacing OTP challenge: ${supersedeErr.message}`);
+  }
 
   const otp = generateSixDigitOtp();
   const expiresAtIso = new Date(now + OTP_EXPIRY_MS).toISOString();
@@ -261,13 +265,13 @@ export async function verifyAndConsumeOtp(params: {
   if (!isSupabaseConfigured()) {
     return localWithOtpStore<VerifyOtpResult>(async (challenges) => {
       const challenge = [...challenges]
-        .filter((c) => c.email === normalized && !c.used_at)
+        .filter((c) => c.email === normalized)
         .sort(
           (a, b) =>
             new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
         )[0];
 
-      if (!challenge) {
+      if (!challenge || challenge.used_at) {
         return {
           result: {
             ok: false as const,
@@ -336,89 +340,106 @@ export async function verifyAndConsumeOtp(params: {
 
   const supabase = getSupabaseAdmin();
 
-  const { data: challenge, error: fetchErr } = await supabase
-    .from("otp_challenges")
-    .select("*")
-    .eq("email", normalized)
-    .is("used_at", null)
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle<OtpChallengeRow>();
-
-  if (fetchErr) {
-    throw new Error(`Database error reading OTP challenge: ${fetchErr.message}`);
-  }
-
-  if (!challenge) {
-    return {
-      ok: false,
-      error: "No active verification code found. Please request a new OTP.",
-    };
-  }
-
-  if (Date.now() > new Date(challenge.expires_at).getTime()) {
-    await supabase
+  // Claim an attempt before comparing the code. The update only matches if the
+  // counter is unchanged, so concurrent requests cannot share one attempt.
+  for (let round = 0; round <= MAX_OTP_ATTEMPTS; round += 1) {
+    // Only the newest code counts. Falling back to an older unused one would
+    // hand out extra attempts when several codes were requested at once.
+    const { data: challenge, error: fetchErr } = await supabase
       .from("otp_challenges")
-      .update({ used_at: nowIso })
-      .eq("id", challenge.id);
-    return {
-      ok: false,
-      error: "This verification code has expired. Please request a new OTP.",
-    };
-  }
+      .select("*")
+      .eq("email", normalized)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle<OtpChallengeRow>();
 
-  if (challenge.attempts >= MAX_OTP_ATTEMPTS) {
-    await supabase
-      .from("otp_challenges")
-      .update({ used_at: nowIso })
-      .eq("id", challenge.id);
-    return {
-      ok: false,
-      error: "Maximum attempts reached. Please request a new OTP.",
-    };
-  }
+    if (fetchErr) {
+      throw new Error(`Database error reading OTP challenge: ${fetchErr.message}`);
+    }
 
-  const candidateHash = hashOtp(
-    normalized,
-    params.otp.trim(),
-    challenge.expires_at,
-  );
-  if (!safeEqualHex(candidateHash, challenge.otp_hash)) {
+    if (!challenge || challenge.used_at) {
+      return {
+        ok: false,
+        error: "No active verification code found. Please request a new OTP.",
+      };
+    }
+
+    const expired = Date.now() > new Date(challenge.expires_at).getTime();
+    if (expired || challenge.attempts >= MAX_OTP_ATTEMPTS) {
+      const { error: closeErr } = await supabase
+        .from("otp_challenges")
+        .update({ used_at: nowIso })
+        .eq("id", challenge.id);
+      if (closeErr) {
+        throw new Error(`Database error closing OTP challenge: ${closeErr.message}`);
+      }
+      return {
+        ok: false,
+        error: expired
+          ? "This verification code has expired. Please request a new OTP."
+          : "Maximum attempts reached. Please request a new OTP.",
+      };
+    }
+
     const nextAttempts = challenge.attempts + 1;
-    await supabase
+    const { data: claimed, error: claimErr } = await supabase
       .from("otp_challenges")
-      .update({
-        attempts: nextAttempts,
-        ...(nextAttempts >= MAX_OTP_ATTEMPTS ? { used_at: nowIso } : {}),
-      })
-      .eq("id", challenge.id);
+      .update({ attempts: nextAttempts })
+      .eq("id", challenge.id)
+      .eq("attempts", challenge.attempts)
+      .is("used_at", null)
+      .select("id")
+      .maybeSingle<{ id: string }>();
 
-    if (nextAttempts >= MAX_OTP_ATTEMPTS) {
+    if (claimErr) {
+      throw new Error(`Database error counting OTP attempt: ${claimErr.message}`);
+    }
+    if (!claimed) continue; // another request took this attempt; read again
+
+    const candidateHash = hashOtp(
+      normalized,
+      params.otp.trim(),
+      challenge.expires_at,
+    );
+    const matches = safeEqualHex(candidateHash, challenge.otp_hash);
+    const exhausted = nextAttempts >= MAX_OTP_ATTEMPTS;
+
+    if (!matches && !exhausted) {
+      return {
+        ok: false,
+        error: `Incorrect OTP code (${MAX_OTP_ATTEMPTS - nextAttempts} attempts remaining).`,
+      };
+    }
+
+    // Consume on success, or close after the last wrong guess.
+    const { data: consumed, error: consumeErr } = await supabase
+      .from("otp_challenges")
+      .update({ used_at: nowIso })
+      .eq("id", challenge.id)
+      .is("used_at", null)
+      .select("id")
+      .maybeSingle<{ id: string }>();
+
+    if (consumeErr) {
+      throw new Error(`Database error consuming OTP challenge: ${consumeErr.message}`);
+    }
+    if (!matches) {
       return {
         ok: false,
         error: "Too many incorrect attempts. Please request a new OTP.",
       };
     }
-    return {
-      ok: false,
-      error: `Incorrect OTP code (${MAX_OTP_ATTEMPTS - nextAttempts} attempts remaining).`,
-    };
+    if (!consumed) {
+      return {
+        ok: false,
+        error: "This OTP has already been used. Please request a new OTP.",
+      };
+    }
+    return { ok: true, email: normalized };
   }
 
-  const { data: consumed, error: consumeErr } = await supabase
-    .from("otp_challenges")
-    .update({ used_at: nowIso })
-    .eq("id", challenge.id)
-    .is("used_at", null)
-    .select("id")
-    .maybeSingle<{ id: string }>();
-
-  if (consumeErr || !consumed) {
-    return {
-      ok: false,
-      error: "This OTP has already been used. Please request a new OTP.",
-    };
-  }
-
-  return { ok: true, email: normalized };
+  return {
+    ok: false,
+    error: "Too many simultaneous attempts. Please try again.",
+  };
 }
