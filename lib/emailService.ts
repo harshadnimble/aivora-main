@@ -15,17 +15,34 @@ function escapeHtml(value: string): string {
 
 export function isEmailDeliveryConfigured(): boolean {
   const resendKey = process.env.RESEND_API_KEY?.trim();
+  // Production authentication email must use Resend. SMTP remains available
+  // only for local development, where it can be useful for testing.
+  if (process.env.NODE_ENV === "production") return Boolean(resendKey);
   const smtpUser = process.env.SMTP_USER?.trim();
   const smtpPass = process.env.SMTP_PASS?.trim();
   return Boolean(resendKey || (smtpUser && smtpPass));
 }
 
 function getFromAddress(): string {
-  return (
+  if (process.env.NODE_ENV === "production" && process.env.RESEND_API_KEY?.trim() && !process.env.EMAIL_FROM?.trim()) {
+    throw new Error("EMAIL_FROM is not configured. Set it to info@codepalette.co.in in production.");
+  }
+  const configured =
     process.env.EMAIL_FROM?.trim() ||
     process.env.SMTP_USER?.trim() ||
-    `CodePalette <${getAdminEmail()}>`
-  );
+    `CodePalette <${getAdminEmail()}>`;
+  // Vercel values are commonly pasted with surrounding quotes. Remove only
+  // matching wrappers; reject line breaks and malformed sender values before
+  // they reach either provider.
+  const from = configured.replace(/^(?:"([\s\S]*)"|'([\s\S]*)'|`([\s\S]*)`)$/, (_, double, single, backtick) =>
+    double ?? single ?? backtick,
+  ).trim();
+  const bareEmail = /^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/;
+  const namedEmail = /^.{1,100}<([^\s<>@]+@[^\s<>@]+\.[^\s<>@]+)>$/;
+  if (/[\r\n\u0000]/.test(from) || (!bareEmail.test(from) && !namedEmail.test(from))) {
+    throw new Error("EMAIL_FROM is invalid. Set it to a valid email address, for example info@codepalette.co.in.");
+  }
+  return from;
 }
 
 // Ways to find the SMTP server's address without the system resolver, tried in
@@ -101,14 +118,20 @@ async function deliverEmail(options: {
       html: options.html,
     });
     if (error) {
-      throw new Error(`Resend delivery failed: ${error.message}`);
+      const safeError = new Error(`Resend delivery failed: ${error.message}`);
+      Object.assign(safeError, {
+        provider: "Resend",
+        providerName: error.name,
+        statusCode: error.statusCode,
+      });
+      throw safeError;
     }
     return;
   }
 
   const smtpUser = process.env.SMTP_USER?.trim();
   const smtpPass = process.env.SMTP_PASS?.trim();
-  if (smtpUser && smtpPass) {
+  if (process.env.NODE_ENV !== "production" && smtpUser && smtpPass) {
     const smtpHost = process.env.SMTP_HOST?.trim() || "smtp.gmail.com";
     const smtpPort = Number(process.env.SMTP_PORT || 465);
     const message = {
@@ -148,7 +171,9 @@ async function deliverEmail(options: {
   }
 
   throw new Error(
-    "Email delivery is not configured. Set RESEND_API_KEY and EMAIL_FROM (or SMTP_USER and SMTP_PASS) in your environment variables.",
+    process.env.NODE_ENV === "production"
+      ? "Resend email delivery is not configured. Set RESEND_API_KEY and EMAIL_FROM in your production environment variables."
+      : "Email delivery is not configured. Set RESEND_API_KEY and EMAIL_FROM (or SMTP_USER and SMTP_PASS) in your environment variables.",
   );
 }
 
