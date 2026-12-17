@@ -1,5 +1,6 @@
 import nodemailer from "nodemailer";
 import { Resend } from "resend";
+import { logError } from "@/lib/logError";
 import { getAdminEmail } from "@/lib/sessionToken";
 
 function escapeHtml(value: string): string {
@@ -24,6 +25,24 @@ function getFromAddress(): string {
     process.env.SMTP_USER?.trim() ||
     `CodePalette <${getAdminEmail()}>`
   );
+}
+
+const SEND_ATTEMPTS = 3;
+
+// The serverless DNS resolver can fail briefly (getaddrinfo EBUSY). Nodemailer
+// reports that as EDNS, before it connects, so retrying cannot send twice.
+async function retryOnDnsFailure(send: () => Promise<unknown>): Promise<void> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await send();
+      return;
+    } catch (err) {
+      const code = (err as { code?: string }).code;
+      if (code !== "EDNS" || attempt >= SEND_ATTEMPTS) throw err;
+      logError(`SMTP DNS lookup failed, attempt ${attempt} of ${SEND_ATTEMPTS}`, err);
+      await new Promise((resolve) => setTimeout(resolve, attempt * 500));
+    }
+  }
 }
 
 async function deliverEmail(options: {
@@ -60,14 +79,21 @@ async function deliverEmail(options: {
       port: smtpPort,
       secure: smtpPort === 465,
       auth: { user: smtpUser, pass: smtpPass },
+      // Fail within seconds; the library defaults run to minutes.
+      dnsTimeout: 5_000,
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 20_000,
     });
-    await transporter.sendMail({
-      from,
-      to: options.to,
-      subject: options.subject,
-      text: options.text,
-      html: options.html,
-    });
+    await retryOnDnsFailure(() =>
+      transporter.sendMail({
+        from,
+        to: options.to,
+        subject: options.subject,
+        text: options.text,
+        html: options.html,
+      }),
+    );
     return;
   }
 
