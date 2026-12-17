@@ -18,6 +18,8 @@ import VoxAIRunner from "@/components/voxai/VoxAIRunner";
 import LinkedInCarouselRunner from "@/components/linkedin-carousel/LinkedInCarouselRunner";
 import TrendRadarRunner from "@/components/trendradar/TrendRadarRunner";
 import ConverterToolRunner from "@/components/ConverterToolRunner";
+import AcroStudioRunner from "@/components/AcroStudioRunner";
+import CodeTrimRunner from "@/components/CodeTrimRunner";
 import JsonLd from "@/components/JsonLd";
 import { SITE } from "@/lib/site";
 
@@ -150,6 +152,10 @@ export default async function ToolPage({ params }: { params: Promise<{ slug: str
 
       {tool.slug === "ai-presentation-generator" ? (
         <PresentationRunner />
+      ) : tool.isCodeMinimizerTool ? (
+        <CodeTrimRunner />
+      ) : tool.isPdfStudioTool ? (
+        <AcroStudioRunner />
       ) : tool.isFileConverterTool ? (
         <ConverterToolRunner />
       ) : tool.isTrendRadarTool ? (

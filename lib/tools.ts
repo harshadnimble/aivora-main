@@ -61,6 +61,10 @@ export interface Tool {
   isTrendRadarTool?: boolean;
   /** renders the browser-based multi-format file converter */
   isFileConverterTool?: boolean;
+  /** renders the in-browser AcroStudio PDF editor */
+  isPdfStudioTool?: boolean;
+  /** renders the local CodeTrim minimizer */
+  isCodeMinimizerTool?: boolean;
 }
 
 export const CATEGORIES: Category[] = [
@@ -205,13 +209,13 @@ export const TOOLS: Tool[] = [
   },
   {
     slug: "code-minimizer",
-    category: "ai-service",
+    category: "web-developer",
     name: "Code Minimizer",
-    blurb: "Shrink code while keeping behaviour identical.",
-    fields: [TEXTAREA("code", "Code", "Paste code to minify / simplify", 8), SELECT("lang", "Language", ["Auto", "JavaScript", "TypeScript", "Python", "CSS", "HTML"])],
-    instruction: "Minimize and simplify this code without changing its behaviour.",
-    system:
-      "You are an expert software engineer. Return the minimized code in a single fenced code block, then a one-line summary of what you changed. Preserve correctness.",
+    blurb: "Minify JavaScript, CSS, HTML, JSON, SVG, and SQL locally in your browser.",
+    isCodeMinimizerTool: true,
+    fields: [],
+    instruction: "Minify code locally in your browser.",
+    system: "",
   },
   {
     slug: "schema-generator",
@@ -636,6 +640,17 @@ export const TOOLS: Tool[] = [
     isNew: true,
     fields: [],
     instruction: "Generate a Tailwind CSS colour scale.",
+    system: "",
+  },
+  {
+    slug: "pdf-studio",
+    category: "design",
+    name: "PDF Studio",
+    blurb: "Edit, annotate, organize, sign, compare, and convert PDFs in your browser.",
+    isPdfStudioTool: true,
+    isNew: true,
+    fields: [],
+    instruction: "Edit and organize PDF files in your browser.",
     system: "",
   },
   {

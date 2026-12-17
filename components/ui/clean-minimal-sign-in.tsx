@@ -317,8 +317,12 @@ const SignIn2 = ({ onSuccess }: SignIn2Props = {}) => {
   if (session) {
     return (
       <div className="aivora-signin">
-        <div className="signin-glow" aria-hidden="true" />
-        <div className="signin-key" aria-hidden="true"><span>✦</span></div>
+        <section className="signin-art" aria-label="Aivora creative workspace">
+          <Link href="/" className="signin-back"><ArrowLeft className="h-4 w-4" /> Back to home</Link>
+          <div className="signin-art-copy"><span className="signin-art-kicker">AIVORA CREATIVE STUDIO</span><h2>Make room<br />for your next<br /><em>big idea.</em></h2><p>Thoughtful AI tools for the work you imagine.</p></div>
+          <span className="signin-art-caption">Create with clarity. Move with purpose.</span>
+        </section>
+        <div className="signin-form-side">
         <div className="signin-panel signin-panel-success">
           <AivoraMark />
           <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
@@ -358,23 +362,28 @@ const SignIn2 = ({ onSuccess }: SignIn2Props = {}) => {
             </button>
           </div>
         </div>
+        </div>
       </div>
     );
   }
 
   return (
     <div className="aivora-signin">
-      <div className="signin-glow" aria-hidden="true" />
-      <div className="signin-key" aria-hidden="true"><span>✦</span></div>
+      <section className="signin-art" aria-label="Aivora creative workspace">
+        <Link href="/" className="signin-back"><ArrowLeft className="h-4 w-4" /> Back to home</Link>
+        <div className="signin-art-copy"><span className="signin-art-kicker">AIVORA CREATIVE STUDIO</span><h2>Make room<br />for your next<br /><em>big idea.</em></h2><p>Thoughtful AI tools for the work you imagine.</p></div>
+        <span className="signin-art-caption">Create with clarity. Move with purpose.</span>
+      </section>
+      <div className="signin-form-side">
       <div className="signin-panel">
         <AivoraMark />
 
         <h1 className="text-center text-[26px] font-bold tracking-tight text-[#1c1a16]">
-          {step === "email" ? "Sign in to Aivora" : "Verify your email"}
+          {step === "email" ? "Welcome back" : "Verify your email"}
         </h1>
         <p className="mt-1.5 text-center text-sm text-[#6b665f]">
           {step === "email"
-            ? "Choose a way to sign in and access your account"
+            ? "Sign in to continue to your workspace"
             : `Enter the 6-digit OTP sent to ${maskedEmail || maskEmailClient(email)}`}
         </p>
 
@@ -566,6 +575,7 @@ const SignIn2 = ({ onSuccess }: SignIn2Props = {}) => {
             Terms of Service
           </button>
         </p>
+      </div>
       </div>
 
       {showTerms && (
