@@ -27,22 +27,32 @@ function getFromAddress(): string {
   );
 }
 
-const SEND_ATTEMPTS = 3;
+// Public DNS-over-HTTPS services, reached by IP address so that no lookup is needed.
+const HTTPS_DNS_SERVICES = [
+  (host: string) => `https://1.1.1.1/dns-query?name=${encodeURIComponent(host)}&type=A`,
+  (host: string) => `https://8.8.8.8/resolve?name=${encodeURIComponent(host)}&type=A`,
+];
 
-// The serverless DNS resolver can fail briefly (getaddrinfo EBUSY). Nodemailer
-// reports that as EDNS, before it connects, so retrying cannot send twice.
-async function retryOnDnsFailure(send: () => Promise<unknown>): Promise<void> {
-  for (let attempt = 1; ; attempt += 1) {
+// Vercel's system resolver can keep failing for mail hosts (getaddrinfo EBUSY)
+// while HTTPS works, so the SMTP server's address is looked up over HTTPS instead.
+async function resolveOverHttps(host: string): Promise<string> {
+  let lastError: unknown = new Error(`No address found for ${host}`);
+  for (const service of HTTPS_DNS_SERVICES) {
     try {
-      await send();
-      return;
+      const res = await fetch(service(host), {
+        headers: { accept: "application/dns-json" },
+        signal: AbortSignal.timeout(5_000),
+        cache: "no-store",
+      });
+      if (!res.ok) throw new Error(`HTTPS DNS returned ${res.status}`);
+      const body = (await res.json()) as { Answer?: { type: number; data: string }[] };
+      const address = body.Answer?.find((answer) => answer.type === 1)?.data;
+      if (address) return address;
     } catch (err) {
-      const code = (err as { code?: string }).code;
-      if (code !== "EDNS" || attempt >= SEND_ATTEMPTS) throw err;
-      logError(`SMTP DNS lookup failed, attempt ${attempt} of ${SEND_ATTEMPTS}`, err);
-      await new Promise((resolve) => setTimeout(resolve, attempt * 500));
+      lastError = err;
     }
   }
+  throw lastError;
 }
 
 async function deliverEmail(options: {
@@ -74,26 +84,39 @@ async function deliverEmail(options: {
   if (smtpUser && smtpPass) {
     const smtpHost = process.env.SMTP_HOST?.trim() || "smtp.gmail.com";
     const smtpPort = Number(process.env.SMTP_PORT || 465);
-    const transporter = nodemailer.createTransport({
-      host: smtpHost,
-      port: smtpPort,
-      secure: smtpPort === 465,
-      auth: { user: smtpUser, pass: smtpPass },
-      // Fail within seconds; the library defaults run to minutes.
-      dnsTimeout: 5_000,
-      connectionTimeout: 10_000,
-      greetingTimeout: 10_000,
-      socketTimeout: 20_000,
-    });
-    await retryOnDnsFailure(() =>
-      transporter.sendMail({
-        from,
-        to: options.to,
-        subject: options.subject,
-        text: options.text,
-        html: options.html,
-      }),
-    );
+    const message = {
+      from,
+      to: options.to,
+      subject: options.subject,
+      text: options.text,
+      html: options.html,
+    };
+    // servername keeps the TLS certificate check on the real host name when
+    // connecting to an IP address.
+    const send = (host: string) =>
+      nodemailer
+        .createTransport({
+          host,
+          servername: smtpHost,
+          port: smtpPort,
+          secure: smtpPort === 465,
+          auth: { user: smtpUser, pass: smtpPass },
+          // Fail within seconds; the library defaults run to minutes.
+          dnsTimeout: 5_000,
+          connectionTimeout: 10_000,
+          greetingTimeout: 10_000,
+          socketTimeout: 20_000,
+        })
+        .sendMail(message);
+
+    try {
+      await send(smtpHost);
+    } catch (err) {
+      // EDNS is raised before connecting, so nothing has been sent yet.
+      if ((err as { code?: string }).code !== "EDNS") throw err;
+      logError("SMTP DNS lookup failed, retrying via HTTPS DNS", err);
+      await send(await resolveOverHttps(smtpHost));
+    }
     return;
   }
 
