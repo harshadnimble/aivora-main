@@ -59,6 +59,8 @@ export interface Tool {
   isLinkedInCarouselTool?: boolean;
   /** renders the TrendRadar AI news and trend dashboard */
   isTrendRadarTool?: boolean;
+  /** renders the browser-based multi-format file converter */
+  isFileConverterTool?: boolean;
 }
 
 export const CATEGORIES: Category[] = [
@@ -141,6 +143,16 @@ export const CATEGORIES: Category[] = [
     soft: "bg-slate-100",
     ring: "ring-slate-200",
     dot: "bg-slate-500",
+  },
+  {
+    id: "file-converter",
+    name: "File Converter",
+    emoji: "📂",
+    blurb: "Convert images, documents, audio, data, subtitles and archives in your browser.",
+    accent: "text-emerald-700",
+    soft: "bg-emerald-50",
+    ring: "ring-emerald-100",
+    dot: "bg-emerald-600",
   },
 ];
 
@@ -1233,6 +1245,16 @@ export const TOOLS: Tool[] = [
     instruction: "Write a job description for the role below.",
     system:
       "You write inclusive, compelling job descriptions: a hook about the company, the role's mission, responsibilities, requirements, nice-to-haves, and benefits. Avoid biased language.",
+  },
+  {
+    slug: "file-converter",
+    category: "file-converter",
+    name: "File Converter",
+    blurb: "Convert images, documents, structured data, subtitles, audio and color palettes locally in your browser.",
+    isFileConverterTool: true,
+    fields: [],
+    instruction: "Convert a file between supported formats.",
+    system: "",
   },
 ];
 

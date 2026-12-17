@@ -7,6 +7,7 @@ import {
   ShoppingBag,
   PenLine,
   Briefcase,
+  Archive,
   Sparkles,
   type LucideIcon,
 } from "lucide-react";
@@ -22,6 +23,7 @@ export const CATEGORY_ICONS: Record<string, LucideIcon> = {
   ecommerce: ShoppingBag,
   "content-writing": PenLine,
   "business-tools": Briefcase,
+  "file-converter": Archive,
 };
 
 export const categoryIcon = (id: string): LucideIcon =>

@@ -22,8 +22,8 @@ export default function HomePage() {
           What will you make today?
         </h1>
         <p className="mt-4 max-w-xl text-sm leading-relaxed text-[var(--muted)] sm:text-[15px]">
-          {TOOLS.length} focused AI tools for writing, code, design, marketing and
-          business — each one a clean single-purpose workspace.{" "}
+          {TOOLS.length} focused tools for writing, code, design, marketing,
+          business and file conversion — each one a clean single-purpose workspace.{" "}
           {provider.isFreeConfigured
             ? "Runs completely free with no API key required, or connect Presenton for editable slide decks."
             : "Bring your own AI key for most tools, or connect Presenton for editable slide decks."}

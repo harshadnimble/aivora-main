@@ -17,6 +17,7 @@ import QRStudioRunner from "@/components/qr-studio/QRStudioRunner";
 import VoxAIRunner from "@/components/voxai/VoxAIRunner";
 import LinkedInCarouselRunner from "@/components/linkedin-carousel/LinkedInCarouselRunner";
 import TrendRadarRunner from "@/components/trendradar/TrendRadarRunner";
+import ConverterToolRunner from "@/components/ConverterToolRunner";
 import JsonLd from "@/components/JsonLd";
 import { SITE } from "@/lib/site";
 
@@ -29,7 +30,9 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const tool = getTool(slug);
   if (!tool) return { title: "Tool not found" };
   const url = `${SITE.url}/tools/${tool.slug}`;
-  const description = tool.isFontPairingTool
+  const description = tool.isFileConverterTool
+    ? `${tool.blurb} Free browser-based file converter on ${SITE.name}.`
+    : tool.isFontPairingTool
     ? `${tool.blurb} Free interactive font pairing tool on ${SITE.name}.`
     : `${tool.blurb} Free ${tool.name.toLowerCase()} powered by AI — run it in your browser on ${SITE.name}.`;
   return {
@@ -147,6 +150,8 @@ export default async function ToolPage({ params }: { params: Promise<{ slug: str
 
       {tool.slug === "ai-presentation-generator" ? (
         <PresentationRunner />
+      ) : tool.isFileConverterTool ? (
+        <ConverterToolRunner />
       ) : tool.isTrendRadarTool ? (
         <TrendRadarRunner />
       ) : tool.isLinkedInCarouselTool ? (
