@@ -369,3 +369,23 @@ body:has(.aivora-signin) { overflow-x: clip; overflow-y: auto; background: #0505
 @media (max-height:780px) { .aivora-signin { padding-top:300px; } .signin-key { width:168px; top:32px; border-radius:40px; } }
 @media (max-width:480px) { .aivora-signin { padding:292px 24px 28px; align-items:flex-start; } .signin-key { width:156px; top:28px; border-radius:38px; } }
 @media (prefers-reduced-motion:reduce) { .signin-key,.signin-panel { animation:none; } }
+.filee-studio {
+  color: #0f172a;
+  font-family: var(--font-sans), system-ui, sans-serif;
+}
+.filee-studio :is(h1, h2, h3, .font-display) {
+  font-family: var(--font-display), Georgia, serif;
+}
+.filee-studio :is(code, pre, .font-mono) {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+.filee-studio .tabular-nums { font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) {
+  .filee-studio *, .filee-studio *::before, .filee-studio *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
