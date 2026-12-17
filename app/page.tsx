@@ -19,7 +19,7 @@ export default function HomePage() {
         />
         <p className="eyebrow mb-3">AI workspace</p>
         <h1 className="font-display max-w-2xl text-3xl font-semibold leading-[1.08] tracking-tight sm:text-5xl sm:leading-[1.05]">
-          What will you make today ?
+          What will you make  today ?
         </h1>
         <p className="mt-4 max-w-xl text-sm leading-relaxed text-[var(--muted)] sm:text-[15px]">
           {TOOLS.length} focused AI tools for writing, code, design, marketing and
