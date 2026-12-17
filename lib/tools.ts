@@ -65,6 +65,16 @@ export interface Tool {
 
 export const CATEGORIES: Category[] = [
   {
+    id: "file-converter",
+    name: "File Converter",
+    emoji: "📂",
+    blurb: "Convert images, documents, audio, data, subtitles and archives in your browser.",
+    accent: "text-emerald-700",
+    soft: "bg-emerald-50",
+    ring: "ring-emerald-100",
+    dot: "bg-emerald-600",
+  },
+  {
     id: "ai-service",
     name: "AI Service",
     emoji: "🤖",
@@ -143,16 +153,6 @@ export const CATEGORIES: Category[] = [
     soft: "bg-slate-100",
     ring: "ring-slate-200",
     dot: "bg-slate-500",
-  },
-  {
-    id: "file-converter",
-    name: "File Converter",
-    emoji: "📂",
-    blurb: "Convert images, documents, audio, data, subtitles and archives in your browser.",
-    accent: "text-emerald-700",
-    soft: "bg-emerald-50",
-    ring: "ring-emerald-100",
-    dot: "bg-emerald-600",
   },
 ];
 
@@ -1252,6 +1252,7 @@ export const TOOLS: Tool[] = [
     name: "File Converter",
     blurb: "Convert images, documents, structured data, subtitles, audio and color palettes locally in your browser.",
     isFileConverterTool: true,
+    isNew: true,
     fields: [],
     instruction: "Convert a file between supported formats.",
     system: "",

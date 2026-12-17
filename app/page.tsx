@@ -1,12 +1,14 @@
 import Link from "next/link";
-import { ArrowRight, Zap, ShieldCheck, Wand2 } from "lucide-react";
+import { ArrowRight, Archive, Zap, ShieldCheck, Wand2 } from "lucide-react";
 import Explorer from "@/components/Explorer";
 import { resolveAiProvider } from "@/lib/aiProvider";
 import { TOOLS, CATEGORIES } from "@/lib/tools";
 import { categoryIcon } from "@/lib/icons";
 
 export default function HomePage() {
-  const featured = TOOLS.filter((t) => t.isNew).slice(0, 6);
+  const featured = TOOLS.filter((t) => t.isNew)
+    .sort((a, b) => Number(Boolean(b.isFileConverterTool)) - Number(Boolean(a.isFileConverterTool)))
+    .slice(0, 6);
   const provider = resolveAiProvider();
 
   return (
@@ -35,6 +37,12 @@ export default function HomePage() {
             className="btn-ink inline-flex items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold"
           >
             Browse all tools <ArrowRight className="h-4 w-4" />
+          </Link>
+          <Link
+            href="/tools/file-converter"
+            className="inline-flex items-center justify-center gap-2 rounded-xl border border-[var(--accent)]/25 bg-[var(--accent)]/10 px-5 py-2.5 text-sm font-semibold text-[var(--accent-ink)] transition-colors hover:bg-[var(--accent)]/15"
+          >
+            <Archive className="h-4 w-4" /> Convert a file
           </Link>
           <Link
             href="/tools/ai-email-writer"
