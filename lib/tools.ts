@@ -200,16 +200,6 @@ const TONE = SELECT("tone", "Tone", [
 export const TOOLS: Tool[] = [
   // ===================== AI SERVICE =====================
   {
-    slug: "prompt-generator",
-    category: "ai-service",
-    name: "Prompt Generator",
-    blurb: "Turn a rough idea into a precise, structured AI prompt.",
-    fields: [TEXTAREA("idea", "Your idea", "e.g. a prompt that writes cold sales emails"), SELECT("model", "Target model", ["Any LLM", "Claude", "Image model", "Coding model"])],
-    instruction: "Create an optimized, reusable prompt based on the idea below.",
-    system:
-      "You are a world-class prompt engineer. Produce a single, well-structured prompt with clear role, context, task, constraints, and output format. Add a short 'How to use' note. Keep it copy-paste ready.",
-  },
-  {
     slug: "code-minimizer",
     category: "web-developer",
     name: "Code Minimizer",
@@ -218,36 +208,6 @@ export const TOOLS: Tool[] = [
     fields: [],
     instruction: "Minify code locally in your browser.",
     system: "",
-  },
-  {
-    slug: "schema-generator",
-    category: "ai-service",
-    name: "Schema Generator",
-    blurb: "Generate JSON Schema or DB schema from a description.",
-    fields: [TEXTAREA("description", "Describe the data", "e.g. a blog post with author, tags, comments"), SELECT("format", "Output", ["JSON Schema", "TypeScript types", "SQL table", "Zod"])],
-    instruction: "Generate a schema for the data described below.",
-    system:
-      "You output clean, valid schemas in a fenced code block matching the requested format, followed by a brief field-by-field explanation.",
-  },
-  {
-    slug: "meta-title",
-    category: "ai-service",
-    name: "Meta Title Generator",
-    blurb: "SEO page titles under 60 characters.",
-    fields: [TEXT("topic", "Page / topic", "e.g. best running shoes 2026"), TEXT("keyword", "Primary keyword", "running shoes", false)],
-    instruction: "Write SEO meta titles for the page below.",
-    system:
-      "You are an SEO specialist. Produce 8 click-worthy meta titles, each under 60 characters, numbered. Front-load the keyword where natural.",
-  },
-  {
-    slug: "meta-description",
-    category: "ai-service",
-    name: "Meta Description Generator",
-    blurb: "Compelling search snippets under 155 characters.",
-    fields: [TEXT("topic", "Page / topic", "e.g. best running shoes 2026"), TEXT("keyword", "Primary keyword", "running shoes", false)],
-    instruction: "Write SEO meta descriptions for the page below.",
-    system:
-      "You are an SEO copywriter. Produce 6 meta descriptions, each 140-155 characters, with a clear value proposition and call to action. Number them.",
   },
   {
     slug: "ai-email-writer",
@@ -281,61 +241,6 @@ export const TOOLS: Tool[] = [
     instruction: "Write a tailored cover letter using the details below.",
     system:
       "You are a career coach. Write a one-page cover letter: a hook opening, two body paragraphs tying experience to the role, and a confident close. Avoid clichés.",
-  },
-  {
-    slug: "ai-chatbot-builder",
-    category: "ai-service",
-    name: "AI Chatbot Builder",
-    blurb: "Generate a chatbot persona & system prompt.",
-    isNew: true,
-    fields: [TEXT("purpose", "Chatbot purpose", "e.g. support bot for a SaaS billing tool"), TEXTAREA("knowledge", "Key facts / rules", "What it should know, do, and never do", 5, false), TONE],
-    instruction: "Design a chatbot configuration for the use case below.",
-    system:
-      "You are a conversation designer. Output: 1) a system prompt for the bot, 2) a persona summary, 3) 5 example user questions with ideal answers, 4) guardrails. Use clear headings.",
-  },
-  {
-    slug: "ai-faq-generator",
-    category: "ai-service",
-    name: "AI FAQ Generator",
-    blurb: "Anticipate and answer customer questions.",
-    isNew: true,
-    fields: [TEXTAREA("topic", "Product / topic", "Describe your product, service, or page"), { name: "count", label: "How many FAQs", type: "number", placeholder: "8" }],
-    instruction: "Generate frequently asked questions with answers for the topic below.",
-    system:
-      "You write helpful FAQ sections. Produce concise, genuinely useful Q&A pairs that address real buyer objections. Format as **Q:** / **A:**.",
-  },
-  {
-    slug: "ai-summarizer",
-    category: "ai-service",
-    name: "AI Summarizer",
-    blurb: "Condense long text into clear key points.",
-    isNew: true,
-    fields: [TEXTAREA("text", "Text to summarize", "Paste an article, transcript, or document", 10), SELECT("length", "Length", ["TL;DR (1 line)", "Short paragraph", "Bullet points", "Detailed"])],
-    instruction: "Summarize the text below.",
-    system:
-      "You are an expert at distilling information. Summarize accurately at the requested length, preserving the key facts, numbers, and conclusions. No fluff.",
-  },
-  {
-    slug: "ai-translator",
-    category: "ai-service",
-    name: "AI Translator",
-    blurb: "Natural, context-aware translation.",
-    isNew: true,
-    fields: [TEXTAREA("text", "Text", "Paste text to translate", 6), TEXT("language", "Translate to", "e.g. Spanish, Japanese, French"), SELECT("style", "Style", ["Natural", "Formal", "Casual", "Literal"])],
-    instruction: "Translate the text below.",
-    system:
-      "You are a professional translator. Provide a fluent, culturally-appropriate translation in the requested style. If helpful, add a brief note on any nuance that doesn't translate directly.",
-  },
-  {
-    slug: "ai-voice-to-text",
-    category: "ai-service",
-    name: "Transcript Cleaner",
-    blurb: "Clean up and format raw transcripts.",
-    isNew: true,
-    fields: [TEXTAREA("transcript", "Raw transcript", "Paste a messy / auto-generated transcript", 10), SELECT("output", "Output", ["Clean paragraphs", "Speaker-labelled", "Summary + transcript"])],
-    instruction: "Clean up and format the raw transcript below.",
-    system:
-      "You fix auto-generated transcripts: correct punctuation and obvious errors, remove filler words, add paragraph breaks, and format per the requested output. Do not invent content.",
   },
 
   // ===================== WEB DEVELOPER =====================
