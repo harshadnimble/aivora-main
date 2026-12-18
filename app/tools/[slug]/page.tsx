@@ -21,6 +21,7 @@ import ConverterToolRunner from "@/components/ConverterToolRunner";
 import AcroStudioRunner from "@/components/AcroStudioRunner";
 import CodeTrimRunner from "@/components/CodeTrimRunner";
 import ResumeBuilderRunner from "@/components/ResumeBuilderRunner";
+import NextGenUpRunner from "@/components/NextGenUpRunner";
 import JsonLd from "@/components/JsonLd";
 import { SITE } from "@/lib/site";
 
@@ -155,6 +156,8 @@ export default async function ToolPage({ params }: { params: Promise<{ slug: str
         <PresentationRunner />
       ) : tool.isResumeBuilderTool ? (
         <ResumeBuilderRunner />
+      ) : tool.isNextGenUpTool ? (
+        <NextGenUpRunner />
       ) : tool.isCodeMinimizerTool ? (
         <CodeTrimRunner />
       ) : tool.isPdfStudioTool ? (

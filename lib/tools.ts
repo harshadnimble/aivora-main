@@ -67,6 +67,8 @@ export interface Tool {
   isCodeMinimizerTool?: boolean;
   /** renders the full resume editing and AI studio */
   isResumeBuilderTool?: boolean;
+  /** renders a launcher for the separate NextGenUp desktop/self-hosted suite */
+  isNextGenUpTool?: boolean;
 }
 
 export const CATEGORIES: Category[] = [
@@ -525,6 +527,18 @@ export const TOOLS: Tool[] = [
     instruction: "Upscale this picture to 4K resolution.",
     system: "",
     resource: { label: "Model card · Apache 2.0", href: "https://huggingface.co/joyfox/Qwen-Image-Edit-2509-Upscale2K" },
+  },
+  {
+    slug: "nextgenup-studio",
+    category: "design",
+    name: "NextGenUp Studio",
+    blurb: "Open the free desktop suite for image restoration, video tools, and audio processing.",
+    isNextGenUpTool: true,
+    isNew: true,
+    fields: [],
+    instruction: "Choose a NextGenUp tool to get started.",
+    system: "",
+    resource: { label: "Open-source project · MIT", href: "https://github.com/riponcm/nextgenUp" },
   },
   {
     slug: "background-remover",
