@@ -51,6 +51,12 @@ export default function HomePage() {
             Try the email writer
           </Link>
           <Link
+            href="/tools/nextgenup-studio"
+            className="inline-flex items-center justify-center gap-2 rounded-xl border border-[var(--border-strong)] bg-white px-5 py-2.5 text-sm font-semibold text-[var(--ink)] transition-colors hover:bg-black/[0.03]"
+          >
+            NextGenUp Studio
+          </Link>
+          <Link
             href="/pricing"
             className="inline-flex items-center justify-center gap-2 rounded-xl border border-[var(--accent)]/25 bg-[var(--accent)]/10 px-5 py-2.5 text-sm font-semibold text-[var(--accent-ink)] transition-colors hover:bg-[var(--accent)]/15"
           >
