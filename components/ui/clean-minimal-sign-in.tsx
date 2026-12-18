@@ -1,23 +1,18 @@
 "use client";
 
-import * as React from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   CheckCircle2,
-  ExternalLink,
-  KeyRound,
   Loader2,
   LogOut,
-  Mail,
   X,
 } from "lucide-react";
 import {
   AUTH_EVENT,
   getUserSession,
-  setUserSession,
   signOutSession,
   syncServerSession,
   type UserSession,
@@ -94,29 +89,11 @@ function GoogleIcon() {
   );
 }
 
-function maskEmailClient(email: string): string {
-  const [local = "", domain = ""] = email.trim().split("@");
-  if (!domain) return email;
-  if (local.length <= 2) return `${local[0] ?? "*"}***@${domain}`;
-  return `${local.slice(0, 2)}${"*".repeat(Math.min(5, Math.max(2, local.length - 2)))}@${domain}`;
-}
-
-export interface SignIn2Props {
-  onSuccess?: (session: UserSession) => void;
-}
-
-const SignIn2 = ({ onSuccess }: SignIn2Props = {}) => {
+const SignIn2 = () => {
   const router = useRouter();
-  const emailInputRef = useRef<HTMLInputElement>(null);
-  const [step, setStep] = useState<"email" | "otp">("email");
-  const [email, setEmail] = useState("");
-  const [maskedEmail, setMaskedEmail] = useState("");
-  const [otp, setOtp] = useState("");
-  const [cooldown, setCooldown] = useState(0);
   const [loading, setLoading] = useState(false);
   const [gmailLoading, setGmailLoading] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
   const [showTerms, setShowTerms] = useState(false);
   const [session, setSession] = useState<UserSession | null>(null);
   const [redirectPath, setRedirectPath] = useState("/");
@@ -132,18 +109,6 @@ const SignIn2 = ({ onSuccess }: SignIn2Props = {}) => {
       setRedirectPath(redirectParam);
     }
 
-    // Returning from Google: the code is already on its way, so ask for it.
-    const googleEmail = new URLSearchParams(window.location.hash.slice(1)).get("email");
-    if (params.get("step") === "otp" && googleEmail) {
-      setEmail(googleEmail);
-      setMaskedEmail(maskEmailClient(googleEmail));
-      setStep("otp");
-      setCooldown(Number(params.get("cooldown")) || 60);
-      setNotice(
-        `A 6-digit OTP was sent to ${maskEmailClient(googleEmail)}. It expires in 5 minutes.`,
-      );
-    }
-
     const oauthErr = params.get("error");
     if (oauthErr) {
       const errorMessages: Record<string, string> = {
@@ -155,12 +120,6 @@ const SignIn2 = ({ onSuccess }: SignIn2Props = {}) => {
         google_unverified_email:
           "Your Google account email must be verified to sign in.",
         google_failed: "Could not complete Gmail sign-in. Please try again.",
-        otp_not_configured:
-          "Email verification is not configured. Please contact the site administrator.",
-        otp_rate_limited:
-          "Too many OTP requests. Please wait 15 minutes and try again.",
-        otp_send_failed:
-          "Could not send your verification code. Please try again.",
       };
       setError(errorMessages[oauthErr] ?? "Gmail sign-in failed.");
     }
@@ -173,143 +132,16 @@ const SignIn2 = ({ onSuccess }: SignIn2Props = {}) => {
     };
   }, []);
 
-  useEffect(() => {
-    if (cooldown <= 0) return;
-    const timer = setTimeout(() => setCooldown((c) => Math.max(0, c - 1)), 1000);
-    return () => clearTimeout(timer);
-  }, [cooldown]);
-
-  const validateEmail = (value: string) => {
-    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
-  };
-
-  async function sendOtp(e?: React.FormEvent) {
-    e?.preventDefault();
-    setError("");
-    setNotice("");
-
-    const trimmedEmail = email.trim().toLowerCase();
-    if (!trimmedEmail || !validateEmail(trimmedEmail)) {
-      setError("Please enter a valid Gmail or email address.");
-      return;
-    }
-
-    setLoading(true);
-    try {
-      const res = await fetch("/api/auth/send-otp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: trimmedEmail }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok && data.emailConfigured === false) {
-        const freeRes = await fetch("/api/auth/free-login", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email: trimmedEmail }),
-        });
-        const freeData = await freeRes.json().catch(() => ({}));
-        if (!freeRes.ok || !freeData.user) {
-          setError(freeData.error || "Could not complete free sign-in.");
-          return;
-        }
-        const nextSession: UserSession = {
-          id: freeData.user.id,
-          email: freeData.user.email,
-          role: freeData.user.role,
-          provider: "email-otp",
-          signedInAt: freeData.user.signedInAt,
-        };
-        setUserSession(nextSession);
-        setSession(nextSession);
-        onSuccess?.(nextSession);
-        router.push(redirectPath);
-        router.refresh();
-        return;
-      }
-      if (!res.ok) {
-        if (typeof data.retryAfterSeconds === "number") {
-          setCooldown(data.retryAfterSeconds);
-        }
-        setError(data.error || "Could not send verification code.");
-        return;
-      }
-      setEmail(trimmedEmail);
-      setMaskedEmail(data.maskedEmail || maskEmailClient(trimmedEmail));
-      setOtp("");
-      setStep("otp");
-      setCooldown(typeof data.cooldownSeconds === "number" ? data.cooldownSeconds : 60);
-      setNotice(
-        `A 6-digit OTP was sent to ${data.maskedEmail || maskEmailClient(trimmedEmail)}. It expires in 5 minutes.`,
-      );
-    } catch {
-      setError("Network error while sending OTP. Please try again.");
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function verifyOtp(e?: React.FormEvent) {
-    e?.preventDefault();
-    setError("");
-    setNotice("");
-
-    const cleanOtp = otp.replace(/\s+/g, "");
-    if (!/^\d{6}$/.test(cleanOtp)) {
-      setError("Enter the 6-digit code sent to your email.");
-      return;
-    }
-
-    setLoading(true);
-    try {
-      const res = await fetch("/api/auth/verify-otp", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim(), otp: cleanOtp }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.user) {
-        setError(data.error || "Verification failed. Please try again.");
-        return;
-      }
-
-      const nextSession: UserSession = {
-        id: data.user.id,
-        email: data.user.email,
-        role: data.user.role,
-        provider: data.user.provider,
-        signedInAt: data.user.signedInAt,
-      };
-      setUserSession(nextSession);
-      setSession(nextSession);
-      setOtp("");
-      onSuccess?.(nextSession);
-      router.push(redirectPath);
-      router.refresh();
-    } catch {
-      setError("Network error while verifying OTP. Please try again.");
-    } finally {
-      setLoading(false);
-    }
-  }
-
   async function handleSwitchAccount() {
     setLoading(true);
     await signOutSession();
     setSession(null);
-    setEmail("");
-    setMaskedEmail("");
-    setOtp("");
-    setCooldown(0);
-    setStep("email");
     setError("");
-    setNotice("");
     setLoading(false);
   }
 
   function handleOpenWithGmail() {
     setError("");
-    setNotice("");
     setGmailLoading(true);
     window.location.href = `/api/auth/google?redirect=${encodeURIComponent(redirectPath)}`;
   }
@@ -379,190 +211,26 @@ const SignIn2 = ({ onSuccess }: SignIn2Props = {}) => {
         <AivoraMark />
 
         <h1 className="text-center text-[26px] font-bold tracking-tight text-[#1c1a16]">
-          {step === "email" ? "Welcome back" : "Verify your email"}
+          Welcome back
         </h1>
         <p className="mt-1.5 text-center text-sm text-[#6b665f]">
-          {step === "email"
-            ? "Sign in to continue to your workspace"
-            : `Enter the 6-digit OTP sent to ${maskedEmail || maskEmailClient(email)}`}
+          Sign in to continue to your workspace
         </p>
 
-        {step === "email" ? (
-          <>
-            <button
-              type="button"
-              disabled={loading || gmailLoading}
-              onClick={handleOpenWithGmail}
-              className="mt-6 flex w-full items-center justify-center gap-2.5 rounded-xl border border-[#dcd7cd] bg-white px-4 py-2.5 text-sm font-medium text-[#1c1a16] shadow-[0_1px_2px_rgba(28,26,22,0.04)] transition hover:bg-[#faf8f4] disabled:opacity-60"
-            >
-              {gmailLoading ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <GoogleIcon />
-              )}
-              <span>
-                {gmailLoading ? "Connecting to Google…" : "Continue with Gmail"}
-              </span>
-            </button>
+        <button
+          type="button"
+          disabled={loading || gmailLoading}
+          onClick={handleOpenWithGmail}
+          className="mt-6 flex w-full items-center justify-center gap-2.5 rounded-xl border border-[#dcd7cd] bg-white px-4 py-3 text-sm font-medium text-[#1c1a16] shadow-[0_1px_2px_rgba(28,26,22,0.04)] transition hover:bg-[#faf8f4] disabled:opacity-60"
+        >
+          {gmailLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <GoogleIcon />}
+          <span>{gmailLoading ? "Connecting to Google…" : "Continue with Gmail"}</span>
+        </button>
 
-            <div className="my-5 flex items-center gap-3">
-              <div className="h-px flex-1 bg-[#ece8e0]" />
-              <span className="text-xs text-[#8c877e]">or</span>
-              <div className="h-px flex-1 bg-[#ece8e0]" />
-            </div>
-
-            <form onSubmit={sendOtp} className="space-y-4">
-              <div>
-                <label
-                  htmlFor="aivora-login-email"
-                  className="mb-1.5 block text-sm font-medium text-[#1c1a16]"
-                >
-                  Enter your Gmail / Email ID
-                </label>
-                <div className="relative">
-                  <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#9a958c]">
-                    <Mail className="h-4 w-4" />
-                  </span>
-                  <input
-                    id="aivora-login-email"
-                    ref={emailInputRef}
-                    placeholder="Enter your Gmail address"
-                    type="email"
-                    autoComplete="email"
-                    value={email}
-                    disabled={loading}
-                    onChange={(e) => setEmail(e.target.value)}
-                    className="w-full rounded-xl border border-[#dcd7cd] bg-white py-2.5 pl-10 pr-3.5 text-sm text-[#1c1a16] placeholder:text-[#9a958c] focus:border-[#23284a] focus:outline-none focus:ring-2 focus:ring-[#23284a]/15 disabled:opacity-60"
-                  />
-                </div>
-              </div>
-
-              {error && (
-                <p
-                  role="alert"
-                  className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 ring-1 ring-rose-100"
-                >
-                  {error}
-                </p>
-              )}
-              {notice && (
-                <p className="rounded-lg bg-[#faf8f4] px-3 py-2 text-xs text-[#4a463f] ring-1 ring-[#ece8e0]">
-                  {notice}
-                </p>
-              )}
-
-              <button
-                type="submit"
-                disabled={loading}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-[#252b4d] to-[#181d38] py-3 text-sm font-semibold text-white shadow-[0_6px_16px_-6px_rgba(24,29,56,0.55)] transition hover:brightness-110 disabled:opacity-60"
-              >
-                {loading ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Sending OTP…
-                  </>
-                ) : (
-                  "Send OTP"
-                )}
-              </button>
-            </form>
-          </>
-        ) : (
-          <form onSubmit={verifyOtp} className="mt-6 space-y-4">
-            <div>
-              <label
-                htmlFor="aivora-login-otp"
-                className="mb-1.5 block text-sm font-medium text-[#1c1a16]"
-              >
-                6-digit OTP code
-              </label>
-              <div className="relative">
-                <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#9a958c]">
-                  <KeyRound className="h-4 w-4" />
-                </span>
-                <input
-                  id="aivora-login-otp"
-                  placeholder="123456"
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  maxLength={6}
-                  autoFocus
-                  value={otp}
-                  disabled={loading}
-                  onChange={(e) =>
-                    setOtp(e.target.value.replace(/[^\d]/g, "").slice(0, 6))
-                  }
-                  className="w-full rounded-xl border border-[#dcd7cd] bg-white py-2.5 pl-10 pr-3.5 font-mono text-base tracking-[0.28em] text-[#1c1a16] placeholder:text-[#9a958c] focus:border-[#23284a] focus:outline-none focus:ring-2 focus:ring-[#23284a]/15 disabled:opacity-60"
-                />
-              </div>
-            </div>
-
-            {error && (
-              <p
-                role="alert"
-                className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 ring-1 ring-rose-100"
-              >
-                {error}
-              </p>
-            )}
-            {notice && (
-              <p className="rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-700 ring-1 ring-emerald-100">
-                {notice}
-              </p>
-            )}
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-[#252b4d] to-[#181d38] py-3 text-sm font-semibold text-white shadow-[0_6px_16px_-6px_rgba(24,29,56,0.55)] transition hover:brightness-110 disabled:opacity-60"
-            >
-              {loading ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Verifying…
-                </>
-              ) : (
-                "Verify & Sign in"
-              )}
-            </button>
-
-            <a
-              href="https://mail.google.com"
-              target="_blank"
-              rel="noreferrer"
-              className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#dcd7cd] bg-white py-2.5 text-sm font-medium text-[#1c1a16] transition hover:bg-[#faf8f4]"
-            >
-              <GoogleIcon />
-              <span>Open Gmail</span>
-              <ExternalLink className="h-3.5 w-3.5 text-[#8c877e]" />
-            </a>
-
-            <div className="flex items-center justify-between pt-1 text-xs text-[#6b665f]">
-              <button
-                type="button"
-                disabled={loading}
-                onClick={() => {
-                  setStep("email");
-                  setOtp("");
-                  setError("");
-                  setNotice("");
-                }}
-                className="inline-flex items-center gap-1 font-medium hover:text-[#1c1a16]"
-              >
-                <ArrowLeft className="h-3.5 w-3.5" />
-                Change email
-              </button>
-              <button
-                type="button"
-                disabled={loading || cooldown > 0}
-                onClick={() => void sendOtp()}
-                className="font-medium hover:text-[#1c1a16] hover:underline disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {cooldown > 0 ? `Resend OTP in ${cooldown}s` : "Resend OTP"}
-              </button>
-            </div>
-          </form>
+        {error && (
+          <p role="alert" className="mt-4 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 ring-1 ring-rose-100">
+            {error}
+          </p>
         )}
 
         <p className="mt-6 text-center text-xs text-[#76716a]">
@@ -604,9 +272,8 @@ const SignIn2 = ({ onSuccess }: SignIn2Props = {}) => {
               </button>
             </div>
             <p className="text-sm leading-relaxed text-[#6b665f]">
-              By signing in to CodePalette / Aivora, you agree to verify your
-              email with a single-use one-time passcode. For account security and
-              audit protection, we record login timestamps and basic device
+              Sign in securely with your Google account. For account security
+              and audit protection, we record login timestamps and basic device
               metadata (device type, browser, OS, and approximate region) and
               notify the administrator upon successful sign-in.
             </p>

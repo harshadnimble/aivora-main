@@ -2,25 +2,17 @@ import crypto from "node:crypto";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { extractRequestContext, getAppOrigin } from "@/lib/deviceParser";
-import {
-  isEmailDeliveryConfigured,
-  sendOtpVerificationEmail,
-} from "@/lib/emailService";
+import { isEmailDeliveryConfigured, sendAdminLoginNotification } from "@/lib/emailService";
 import { logError } from "@/lib/logError";
-import {
-  deleteOtpChallenge,
-  issueOtpChallenge,
-  normalizeEmail,
-} from "@/lib/otpService";
-import {
-  GOOGLE_PENDING_COOKIE,
-  GOOGLE_PENDING_TTL_SECONDS,
-  sealPendingGoogle,
-} from "@/lib/pendingGoogle";
+import { normalizeEmail } from "@/lib/otpService";
+import { recordSuccessfulLogin } from "@/lib/supabaseServer";
 import {
   GOOGLE_NONCE_COOKIE,
   GOOGLE_REDIRECT_COOKIE,
   GOOGLE_STATE_COOKIE,
+  SESSION_COOKIE,
+  SESSION_TTL_MS,
+  signSessionToken,
 } from "@/lib/sessionToken";
 
 export const runtime = "nodejs";
@@ -201,29 +193,7 @@ export async function GET(req: Request) {
       return redirectError("google_unverified_email");
     }
 
-    if (!isEmailDeliveryConfigured()) {
-      return redirectError("otp_not_configured");
-    }
-
     const email = normalizeEmail(googleUser.email);
-    const issued = await issueOtpChallenge({
-      email,
-      ipAddress: extractRequestContext(req).ipAddress,
-    });
-    // A cooldown means a code was just sent and is still valid.
-    if (!issued.ok && !issued.retryAfterSeconds) {
-      return redirectError("otp_rate_limited");
-    }
-    if (issued.ok) {
-      try {
-        await sendOtpVerificationEmail(email, issued.otp);
-      } catch (err) {
-        await deleteOtpChallenge(issued.challengeId);
-        logError("OTP delivery failed", err);
-        return redirectError("otp_send_failed");
-      }
-    }
-
     let redirectPath = "/";
     try {
       const storedRedirect = cookieStore.get(GOOGLE_REDIRECT_COOKIE)?.value;
@@ -234,33 +204,49 @@ export async function GET(req: Request) {
     } catch {
       redirectPath = "/";
     }
-    const otpUrl = new URL("/login", origin);
-    otpUrl.searchParams.set("step", "otp");
-    otpUrl.searchParams.set("redirect", redirectPath);
-    if (!issued.ok) {
-      otpUrl.searchParams.set("cooldown", String(issued.retryAfterSeconds));
+    const context = extractRequestContext(req);
+    const { user, event, loginType } = await recordSuccessfulLogin(email, context, true, {
+      fullName: googleUser.name ?? null,
+      avatarUrl: googleUser.picture ?? null,
+      googleId: googleUser.sub,
+      authProvider: "google",
+    });
+    if (isEmailDeliveryConfigured()) {
+      try {
+        await sendAdminLoginNotification({
+          userEmail: user.email,
+          userName: user.full_name ?? "Not provided",
+          userId: user.id,
+          loginAtIso: event.login_at,
+          accountCreatedAtIso: user.created_at,
+          loginType,
+          loginMethod: "Google",
+          deviceType: context.deviceType,
+          browser: context.browser,
+          os: context.os,
+          location: context.location,
+          eventId: event.id,
+        });
+      } catch (err) {
+        logError("Login record email failed", err);
+      }
     }
-    // Fragment, so the address stays out of server logs.
-    otpUrl.hash = new URLSearchParams({ email }).toString();
+    const { token } = await signSessionToken({
+      userId: user.id,
+      email: user.email,
+      role: user.role,
+      signedInAt: event.login_at,
+    });
 
-    const res = NextResponse.redirect(otpUrl);
+    const res = NextResponse.redirect(new URL(redirectPath, origin));
     clearOauthCookies(res);
-    res.cookies.set(
-      GOOGLE_PENDING_COOKIE,
-      sealPendingGoogle({
-        email,
-        fullName: googleUser.name ?? null,
-        avatarUrl: googleUser.picture ?? null,
-        googleId: googleUser.sub,
-      }),
-      {
-        httpOnly: true,
-        sameSite: "lax",
-        secure: process.env.NODE_ENV === "production",
-        path: "/",
-        maxAge: GOOGLE_PENDING_TTL_SECONDS,
-      },
-    );
+    res.cookies.set(SESSION_COOKIE, token, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      path: "/",
+      maxAge: Math.floor(SESSION_TTL_MS / 1000),
+    });
     return res;
   } catch (err) {
     logError("Google sign-in failed", err);
