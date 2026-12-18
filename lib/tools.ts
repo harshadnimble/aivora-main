@@ -964,39 +964,6 @@ export const TOOLS: Tool[] = [
     system:
       "You are a direct-response copywriter. Produce platform-appropriate ad variations: headlines, primary text, and CTAs (5 variants). Lead with benefits and urgency.",
   },
-  {
-    slug: "landing-page-copy",
-    category: "content-writing",
-    name: "Landing Page Copy",
-    blurb: "Section-by-section conversion copy.",
-    isNew: true,
-    fields: [TEXT("product", "Product", "e.g. a habit-tracking app"), TEXTAREA("audience", "Audience & benefits", "Who it's for, pain points, outcomes", 4)],
-    instruction: "Write landing page copy for the product below.",
-    system:
-      "You write landing pages. Deliver copy for: hero (headline, subhead, CTA), problem, solution, features, social proof, objections/FAQ, and final CTA. Persuasive and clear.",
-  },
-  {
-    slug: "podcast-show-notes",
-    category: "content-writing",
-    name: "Podcast Show Notes",
-    blurb: "Summaries, timestamps & quotes.",
-    isNew: true,
-    fields: [TEXTAREA("episode", "Episode summary / transcript", "Paste a summary or transcript of the episode", 7), TEXT("guest", "Guest (if any)", "", false)],
-    instruction: "Write podcast show notes from the input below.",
-    system:
-      "You write podcast show notes: a hook intro, episode summary, key takeaways, placeholder timestamps, notable quotes, and links/CTA section.",
-  },
-  {
-    slug: "content-repurposer",
-    category: "content-writing",
-    name: "Content Repurposer",
-    blurb: "One piece → many platform-ready posts.",
-    isNew: true,
-    fields: [TEXTAREA("source", "Source content", "Paste a blog post, transcript, or notes", 8), SELECT("into", "Repurpose into", ["Twitter thread", "LinkedIn post", "Instagram carousel", "Newsletter", "All of these"])],
-    instruction: "Repurpose the content below.",
-    system:
-      "You repurpose long-form content into native short-form pieces, preserving the key ideas and adapting tone/format for each requested platform. Label each output clearly.",
-  },
 
   // ===================== BUSINESS TOOLS =====================
   {
