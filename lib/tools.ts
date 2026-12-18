@@ -389,66 +389,6 @@ export const TOOLS: Tool[] = [
 
   // ===================== SOCIAL CONTENT =====================
   {
-    slug: "social-prompt-generator",
-    category: "social-content",
-    name: "Content Idea Generator",
-    blurb: "Endless post ideas for any niche.",
-    fields: [TEXT("niche", "Niche / brand", "e.g. sustainable skincare"), SELECT("platform", "Platform", ["Instagram", "TikTok", "X/Twitter", "LinkedIn", "YouTube"])],
-    instruction: "Generate fresh content ideas for the niche below.",
-    system:
-      "You are a social media strategist. Produce 12 specific, scroll-stopping post ideas tailored to the platform, each with a one-line angle. Number them.",
-  },
-  {
-    slug: "hashtag-generator",
-    category: "social-content",
-    name: "Hashtag Generator",
-    blurb: "Balanced hashtag sets that boost reach.",
-    fields: [TEXTAREA("post", "Post / topic", "Describe your post or paste the caption"), SELECT("platform", "Platform", ["Instagram", "TikTok", "LinkedIn", "X/Twitter"])],
-    instruction: "Generate hashtags for the post below.",
-    system:
-      "You are a growth marketer. Return a mix of broad, niche, and long-tail hashtags (about 20), grouped by reach. Avoid banned/spammy tags.",
-  },
-  {
-    slug: "trending-reel-suggestions",
-    category: "social-content",
-    name: "Reel Idea Generator",
-    blurb: "Short-form video concepts that hook fast.",
-    fields: [TEXT("niche", "Niche", "e.g. home fitness"), SELECT("goal", "Goal", ["Reach", "Saves", "Sales", "Follows"])],
-    instruction: "Suggest short-form video concepts for the niche below.",
-    system:
-      "You are a short-form video producer. Give 8 reel concepts, each with hook, shot list, on-screen text, and a trending-style audio suggestion.",
-  },
-  {
-    slug: "trending-songs-instagram",
-    category: "social-content",
-    name: "Audio / Vibe Matcher",
-    blurb: "Match the right audio mood to your content.",
-    fields: [TEXTAREA("content", "Describe your content", "e.g. a calm morning routine reel"), SELECT("mood", "Desired vibe", ["Upbeat", "Calm", "Cinematic", "Trendy", "Emotional"])],
-    instruction: "Recommend audio direction for the content below.",
-    system:
-      "You advise creators on audio. Describe the ideal sound profile, tempo, and genre, and give search terms to find matching trending audio on Instagram/TikTok. (You can't access live charts, so give evergreen guidance.)",
-  },
-  {
-    slug: "caption-generator",
-    category: "social-content",
-    name: "Caption Generator",
-    blurb: "Captions that stop the scroll.",
-    fields: [TEXTAREA("post", "What's the post about?", "Describe the photo/video or message"), SELECT("platform", "Platform", ["Instagram", "TikTok", "LinkedIn", "X/Twitter"]), TONE],
-    instruction: "Write captions for the post below.",
-    system:
-      "You are a social copywriter. Produce 5 caption options with a strong hook first line, a body, and a CTA. Add a few fitting emojis where natural.",
-  },
-  {
-    slug: "trending-topics",
-    category: "social-content",
-    name: "Topic Angle Finder",
-    blurb: "Fresh angles on what your audience cares about.",
-    fields: [TEXT("niche", "Niche", "e.g. personal finance for Gen Z"), SELECT("format", "Format", ["Carousel", "Reel", "Thread", "Blog"])],
-    instruction: "Find content angles for the niche below.",
-    system:
-      "You are a content researcher. Suggest 10 evergreen-but-fresh topic angles likely to resonate, each with a one-line reason it works. Number them.",
-  },
-  {
     slug: "bio-link-builder",
     category: "social-content",
     name: "Bio Link Builder",
