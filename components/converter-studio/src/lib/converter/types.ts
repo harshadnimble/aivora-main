@@ -44,6 +44,10 @@ export interface QueuedFile {
   durationMs?: number;
   error?: string;
   previewUrl?: string;
+  detectedMime?: string;
+  signatureStatus?: 'verified' | 'text' | 'mismatch';
+  imageWidth?: number;
+  imageHeight?: number;
 }
 
 export interface FormatMatrixGroup {
@@ -148,6 +152,31 @@ export function detectCategory(file: File): FileCategory {
   return 'archive';
 }
 
+export async function inspectFile(file: File): Promise<{ ext: string; mime: string; status: QueuedFile['signatureStatus']; width?: number; height?: number }> {
+  const ext = getExtension(file.name);
+  const bytes = new Uint8Array(await file.slice(0, 16).arrayBuffer());
+  const starts = (...sig: number[]) => sig.every((b, i) => bytes[i] === b);
+  let mime = file.type || 'application/octet-stream';
+  let verified = false;
+  if (starts(0x89, 0x50, 0x4e, 0x47)) { mime = 'image/png'; verified = true; }
+  else if (starts(0xff, 0xd8, 0xff)) { mime = 'image/jpeg'; verified = true; }
+  else if (String.fromCharCode(...bytes.slice(0, 4)) === 'RIFF' && String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP') { mime = 'image/webp'; verified = true; }
+  else if (String.fromCharCode(...bytes.slice(0, 4)) === '%PDF') { mime = 'application/pdf'; verified = true; }
+  else if (String.fromCharCode(...bytes.slice(0, 4)) === 'PK\u0003\u0004') { mime = 'application/zip'; verified = true; }
+  else if (String.fromCharCode(...bytes.slice(0, 3)) === 'GIF') { mime = 'image/gif'; verified = true; }
+  else if (file.type.startsWith('text/') || /\.(json|csv|tsv|txt|md|html|xml|ya?ml|sql|css|js|ts)$/i.test(file.name)) mime = file.type || 'text/plain';
+  const expected: Record<string, string[]> = { png:['image/png'], jpg:['image/jpeg'], jpeg:['image/jpeg'], webp:['image/webp'], pdf:['application/pdf'], zip:['application/zip'] };
+  const status = verified ? (expected[ext]?.includes(mime) || (ext === 'gif' && mime === 'image/gif') ? 'verified' : 'mismatch') : 'text';
+  let width: number | undefined, height: number | undefined;
+  if (mime.startsWith('image/') && !['image/svg+xml'].includes(mime)) {
+    const url = URL.createObjectURL(file);
+    try { const img = new Image(); await new Promise<void>((resolve, reject) => { img.onload = () => resolve(); img.onerror = reject; img.src = url; }); width = img.naturalWidth; height = img.naturalHeight; }
+    catch { throw new Error('This image is damaged or its format is not supported by this browser.'); }
+    finally { URL.revokeObjectURL(url); }
+  }
+  return { ext, mime, status, width, height };
+}
+
 export function getCompatibleTargets(file: File): TargetFormat[] {
   const ext = getExtension(file.name);
   const category = detectCategory(file);
@@ -155,10 +184,12 @@ export function getCompatibleTargets(file: File): TargetFormat[] {
   let targetExts: string[] = [];
 
   if (category === 'image') {
-    targetExts = ['png', 'jpg', 'webp', 'pdf', 'ico', 'bmp', 'svg', 'zip'];
+    targetExts = ['png', 'jpg', 'webp', 'pdf', 'ico', 'bmp'];
   } else if (category === 'document') {
     if (ext === 'pdf') {
-      targetExts = ['pdf', 'json', 'zip', 'tar'];
+      targetExts = ['json'];
+    } else if (!['html', 'htm', 'txt', 'md', 'markdown', 'rtf'].includes(ext)) {
+      targetExts = [];
     } else if (ext === 'html' || ext === 'htm') {
       targetExts = ['pdf', 'md', 'txt', 'rtf', 'zip'];
     } else {
@@ -169,7 +200,7 @@ export function getCompatibleTargets(file: File): TargetFormat[] {
   } else if (category === 'subtitle') {
     targetExts = ['srt', 'vtt', 'lrc', 'txt', 'json', 'csv'];
   } else if (category === 'audio') {
-    targetExts = ['wav', 'aiff', 'png', 'json', 'zip'];
+    targetExts = ['wav', 'aiff', 'png', 'json'];
   } else if (category === 'palette') {
     targetExts = ['css', 'gpl', 'hex', 'json', 'svg', 'png'];
   } else {

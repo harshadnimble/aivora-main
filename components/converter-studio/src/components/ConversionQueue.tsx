@@ -169,6 +169,7 @@ export const ConversionQueue: React.FC<ConversionQueueProps> = ({
       {/* Collapsible Conversion Options */}
       {showSettings && (
         <div className="px-5 py-4 bg-slate-50 dark:bg-slate-950/50 border-b border-slate-200 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {files.some((f) => f.category === 'image') && <>
           <label className="block space-y-1.5">
             <span className="flex items-center justify-between text-xs font-medium text-slate-700 dark:text-slate-300">
               <span>Image Quality (JPG / WEBP)</span>
@@ -201,6 +202,9 @@ export const ConversionQueue: React.FC<ConversionQueueProps> = ({
               <option value={512}>512 px (Thumbnail)</option>
             </select>
           </label>
+          </>}
+
+          {files.some((f) => f.category === 'data') && <>
 
           <label className="block space-y-1.5">
             <span className="text-xs font-medium text-slate-700 dark:text-slate-300 block">
@@ -230,6 +234,7 @@ export const ConversionQueue: React.FC<ConversionQueueProps> = ({
               <span>Pretty-print JSON output</span>
             </label>
           </div>
+          </>}
         </div>
       )}
 
@@ -265,7 +270,11 @@ export const ConversionQueue: React.FC<ConversionQueueProps> = ({
                   <span className="font-mono">{formatBytes(item.size)}</span>
                   <span aria-hidden="true">·</span>
                   <span className="capitalize">{item.category}</span>
+                  {item.detectedMime && <><span aria-hidden="true">·</span><span>{item.detectedMime}</span></>}
+                  {item.imageWidth && item.imageHeight && <><span aria-hidden="true">·</span><span>{item.imageWidth} × {item.imageHeight}</span></>}
                 </div>
+                {item.signatureStatus === 'mismatch' && <p className="mt-1 text-xs text-red-600">File contents do not match the .{item.ext} extension.</p>}
+                {!item.compatibleTargets.length && item.signatureStatus !== 'mismatch' && <p className="mt-1 text-xs text-amber-700">No supported conversion is available for this file type.</p>}
               </div>
             </div>
 
@@ -310,7 +319,7 @@ export const ConversionQueue: React.FC<ConversionQueueProps> = ({
 
             {/* Right: Target selector & actions */}
             <div className="flex items-center gap-2 shrink-0">
-              <button
+              {item.compatibleTargets.length > 0 && <button
                 type="button"
                 onClick={() => onOpenDonutForFile(item.id)}
                 title="Open radial donut picker for this file"
@@ -318,9 +327,9 @@ export const ConversionQueue: React.FC<ConversionQueueProps> = ({
                 aria-label={`Open donut menu for ${item.name}`}
               >
                 <Disc className="w-4 h-4" />
-              </button>
+              </button>}
 
-              <select
+              {item.compatibleTargets.length > 0 && <select
                 value={item.selectedTarget}
                 onChange={(e) => onTargetChange(item.id, e.target.value)}
                 aria-label={`Target format for ${item.name}`}
@@ -331,7 +340,7 @@ export const ConversionQueue: React.FC<ConversionQueueProps> = ({
                     → {t.label}
                   </option>
                 ))}
-              </select>
+              </select>}
 
               {item.status === 'done' && item.resultUrl ? (
                 <>
@@ -356,7 +365,7 @@ export const ConversionQueue: React.FC<ConversionQueueProps> = ({
                 <button
                   type="button"
                   onClick={() => onConvertOne(item.id)}
-                  disabled={item.status === 'converting'}
+                  disabled={item.status === 'converting' || item.compatibleTargets.length === 0}
                   className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
                 >
                   {item.status === 'converting' ? 'Working...' : 'Convert'}

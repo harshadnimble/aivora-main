@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Moon, Sun, Code2 } from 'lucide-react';
+import { Moon, Sun, Code2, FileOutput, Files, LayoutDashboard, Settings2 } from 'lucide-react';
 import {
   ConversionOptions,
   QueuedFile,
   detectCategory,
   getCompatibleTargets,
   getExtension,
+  inspectFile,
 } from './lib/converter/types';
 import { bundleFilesToArchive, convertFile } from './lib/converter/engine';
 import { ALL_TOOLS, TOOL_CATEGORIES, ToolCategoryId, ToolDefinition, WorkbenchId } from './lib/tools/catalog';
@@ -106,6 +107,9 @@ export default function App() {
             prev.map((f) => (f.id === fileItem.id ? { ...f, progress: pct } : f))
           );
         });
+        if (!(result.blob instanceof Blob) || result.blob.size === 0) {
+          throw new Error('The conversion engine did not produce a valid output file.');
+        }
 
         const nextUrl = URL.createObjectURL(result.blob);
         const elapsed = Math.max(1, Math.round(performance.now() - start));
@@ -142,11 +146,12 @@ export default function App() {
   );
 
   const handleFilesAdded = useCallback(
-    (incoming: File[], autoConvertTarget?: string) => {
-      const newItems: QueuedFile[] = incoming.map((file) => {
-        const ext = getExtension(file.name);
+    async (incoming: File[], autoConvertTarget?: string) => {
+      const newItems: QueuedFile[] = await Promise.all(incoming.map(async (file) => {
+        const inspected = await inspectFile(file);
+        const ext = inspected.ext;
         const category = detectCategory(file);
-        const compatibleTargets = getCompatibleTargets(file);
+        const compatibleTargets = inspected.status === 'mismatch' ? [] : getCompatibleTargets(file);
         const desiredTarget = autoConvertTarget || preferredTargetExt;
         const defaultTarget =
           desiredTarget && compatibleTargets.some((t) => t.ext === desiredTarget)
@@ -169,8 +174,12 @@ export default function App() {
           status: 'idle',
           progress: 0,
           previewUrl,
+          detectedMime: inspected.mime,
+          signatureStatus: inspected.status,
+          imageWidth: inspected.width,
+          imageHeight: inspected.height,
         };
-      });
+      }));
 
       setFiles((prev) => [...newItems, ...prev]);
 
@@ -293,6 +302,7 @@ export default function App() {
               onConvertWithTarget={handleConvertWithTarget}
               compact={isCompact}
             />
+            <div id="conversion-queue">
             <ConversionQueue
               files={files}
               options={options}
@@ -306,6 +316,7 @@ export default function App() {
               onDownloadZipBundle={handleDownloadZipBundle}
               isBundling={isBundling}
             />
+            </div>
           </div>
         );
     }
@@ -317,7 +328,7 @@ export default function App() {
         <div className="max-w-5xl mx-auto space-y-5">
           <div className="flex items-center justify-between gap-4">
             <span className="font-display text-base font-bold tracking-tight text-slate-900 dark:text-white">
-              Aivora File Studio
+              CodePalette
             </span>
             <button
               type="button"
@@ -341,7 +352,27 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F8FAFC] dark:bg-[#0B0F17] text-slate-900 dark:text-slate-100">
+      <div className="min-h-screen flex bg-[#F8FAFC] dark:bg-[#0B0F17] text-slate-900 dark:text-slate-100">
+      <aside className="hidden lg:flex w-60 shrink-0 flex-col border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-[#101722] px-4 py-6 sticky top-0 h-screen">
+        <a href="#top" className="flex items-center gap-2 px-2 text-base font-semibold tracking-tight text-slate-900 dark:text-white">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-white"><Files className="h-4 w-4" /></span>
+          CodePalette
+        </a>
+        <div className="mt-9 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Workspace</div>
+        <nav className="mt-2 space-y-1">
+          <a href="#converter" className="flex items-center gap-3 rounded-lg bg-indigo-50 px-3 py-2.5 text-sm font-medium text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300">
+            <LayoutDashboard className="h-4 w-4" /> Converter
+          </a>
+          <a href="#conversion-queue" className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">
+            <FileOutput className="h-4 w-4" /> Recent conversions
+          </a>
+        </nav>
+        <div className="mt-auto rounded-xl border border-slate-200 dark:border-slate-800 p-3">
+          <div className="flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-200"><Settings2 className="h-3.5 w-3.5" /> Privacy first</div>
+          <p className="mt-1.5 text-xs leading-relaxed text-slate-500">Files are processed locally in your browser.</p>
+        </div>
+      </aside>
+      <div className="min-w-0 flex-1 flex flex-col">
       {/* Top Bar Contract: Zone 1 (Wordmark) — Zone 2 (4 single-line links) — Zone 3 (1 primary CTA) */}
       <header className="sticky top-0 z-30 border-b border-slate-200 dark:border-slate-800 bg-[#F8FAFC]/90 dark:bg-[#0B0F17]/90 backdrop-blur-md">
         <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between gap-8">
@@ -349,7 +380,7 @@ export default function App() {
             href="#top"
             className="font-display text-lg font-bold tracking-tight text-slate-900 dark:text-white whitespace-nowrap shrink-0"
           >
-            Aivora File Studio
+            CodePalette
           </a>
 
           <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-600 dark:text-slate-400">
@@ -360,17 +391,12 @@ export default function App() {
               Workspace
             </a>
             <a
-              href="#all-tools"
+              href="#conversion-queue"
               className="hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
             >
-              All Tools
+              Recent conversions
             </a>
-            <a
-              href="#formats"
-              className="hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
-            >
-              Formats
-            </a>
+            <a href="#top" className="hover:text-slate-900 dark:hover:text-white transition-colors whitespace-nowrap shrink-0">Help</a>
             <a
               href="https://github.com/KnifeLemon/Filee"
               target="_blank"
@@ -393,16 +419,16 @@ export default function App() {
         </div>
       </header>
 
-      <main id="top" className="flex-1 max-w-6xl w-full mx-auto px-6 py-8 sm:py-12 space-y-14">
+      <main id="top" className="flex-1 max-w-5xl w-full mx-auto px-5 sm:px-8 py-12 sm:py-16 space-y-8">
         {/* Top Search & Direct Tool Selector + Active Workbench */}
         <section id="converter" className="space-y-6">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
             <div className="max-w-2xl space-y-2">
               <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight text-slate-900 dark:text-white text-balance">
-                Drag. Drop. Converted.
+                Convert anything. Simply.
               </h1>
               <p className="text-sm sm:text-base text-slate-600 dark:text-slate-400 leading-relaxed">
-                Search a tool below or drop a file into the workspace to convert, compress, merge, crop, trim and generate locally in your browser.
+                Upload your file. We’ll detect its format and show the conversions this browser can create.
               </p>
             </div>
 
@@ -418,44 +444,14 @@ export default function App() {
             </div>
           </div>
 
-          <TopToolSearchBar
-            activeToolId={activeToolId}
-            activeCategory={activeCategory}
-            onSelectCategory={handleSelectCategory}
-            onSelectTool={handleSelectTool}
-          />
-
           {renderWorkbench()}
         </section>
-
-        {/* All Tools Directory */}
-        <div className="pt-4 border-t border-slate-200 dark:border-slate-800">
-          <ToolsDirectory
-            activeToolId={activeToolId}
-            activeCategory={activeCategory}
-            onSelectTool={handleSelectTool}
-          />
-        </div>
-
-        {/* Format Matrix */}
-        <div className="pt-4 border-t border-slate-200 dark:border-slate-800">
-          <FormatMatrix />
-        </div>
       </main>
 
       <footer className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/50">
         <div className="max-w-6xl mx-auto px-6 py-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-slate-500 dark:text-slate-400">
           <div>
-            Radial workflow inspired by{' '}
-            <a
-              href="https://github.com/KnifeLemon/Filee"
-              target="_blank"
-              rel="noreferrer"
-              className="font-medium text-slate-800 dark:text-slate-200 hover:underline"
-            >
-              KnifeLemon/Filee
-            </a>{' '}
-            · Runs 100% locally in your browser
+            Files are processed locally in your browser. Your files are not uploaded.
           </div>
           <button
             type="button"
@@ -469,6 +465,7 @@ export default function App() {
       </footer>
 
       <EmbedWidgetModal open={embedModalOpen} onClose={() => setEmbedModalOpen(false)} />
+      </div>
     </div>
   );
 }

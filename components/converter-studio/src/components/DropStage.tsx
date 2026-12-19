@@ -240,11 +240,10 @@ export const DropStage: React.FC<DropStageProps> = ({
 
             <div className="space-y-2">
               <h2 className="text-xl sm:text-2xl font-semibold tracking-tight text-slate-900 dark:text-white text-balance">
-                Drop files anywhere here to open the format donut
+                Drop files here to get started
               </h2>
               <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                Inspired by Filee’s cursor-first workflow. Drop an image, PDF, JSON/CSV/YAML dataset,
-                subtitle file, audio clip, or color palette — every byte converts locally in your browser.
+                Add one or more files. We’ll identify them and show compatible formats for each.
               </p>
             </div>
 
@@ -254,7 +253,7 @@ export const DropStage: React.FC<DropStageProps> = ({
                 onClick={() => fileInputRef.current?.click()}
                 className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
-                Choose Files
+                Choose files
               </button>
               <button
                 type="button"
