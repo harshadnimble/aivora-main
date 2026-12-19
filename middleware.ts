@@ -5,13 +5,34 @@ import {
   verifySessionToken,
 } from "@/lib/sessionToken";
 
+const PUBLIC_PATHS = new Set([
+  "/login",
+  "/icon",
+  "/opengraph-image",
+  "/manifest.webmanifest",
+  "/robots.txt",
+  "/sitemap.xml",
+]);
+
+function isPublicPath(pathname: string): boolean {
+  if (
+    pathname.startsWith("/api/") ||
+    pathname.startsWith("/_next/") ||
+    pathname.startsWith("/login/")
+  ) {
+    return true;
+  }
+  if (PUBLIC_PATHS.has(pathname)) {
+    return true;
+  }
+  // Allow static files from public/ (e.g. pdf.worker.min.mjs, images, fonts)
+  return /\.[a-zA-Z0-9]+$/.test(pathname);
+}
+
 export async function middleware(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
 
-  // The tool catalog and browser-based tools are public. Only account and
-  // admin pages require a signed-in session; keep auth configuration from
-  // blocking visitors from opening free tools.
-  if (!pathname.startsWith("/account") && !pathname.startsWith("/admin")) {
+  if (isPublicPath(pathname)) {
     return NextResponse.next();
   }
 
@@ -26,7 +47,7 @@ export async function middleware(req: NextRequest) {
   if (!session) {
     const loginUrl = new URL("/login", req.url);
     const target = `${pathname}${search}`;
-    if (target) {
+    if (target && target !== "/") {
       loginUrl.searchParams.set("redirect", target);
     }
     return NextResponse.redirect(loginUrl);
@@ -43,5 +64,6 @@ export async function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/account/:path*", "/admin/:path*"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
 };
+
