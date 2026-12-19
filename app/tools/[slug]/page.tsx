@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { TOOLS, getTool } from "@/lib/tools";
 import PdfSuiteRunner from "@/components/PdfSuiteRunner";
+import ReelCraftRunner from "@/components/ReelCraftRunner";
 import RecentToolTracker from "@/components/RecentToolTracker";
 import { SITE } from "@/lib/site";
 
@@ -36,7 +37,11 @@ export default async function ToolPage({
   return (
     <>
       <RecentToolTracker slug={tool.slug} />
-      {tool.slug === "pdf-suite" ? <PdfSuiteRunner /> : null}
+      {tool.slug === "pdf-suite" ? (
+        <PdfSuiteRunner />
+      ) : tool.slug === "reelcraft-studio" ? (
+        <ReelCraftRunner />
+      ) : null}
     </>
   );
 }

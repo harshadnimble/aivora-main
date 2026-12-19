@@ -51,6 +51,17 @@ export const TOOLS: Tool[] = [
     instruction: "",
     isNew: true,
   },
+  {
+    slug: "reelcraft-studio",
+    category: "video",
+    name: "Reels Editor",
+    blurb:
+      "Short-form vertical video editor with real-time timeline compositing, overlays, filters, and beat-synced templates.",
+    fields: [],
+    system: "",
+    instruction: "",
+    isNew: true,
+  },
 ];
 
 export const getTool = (slug: string) => TOOLS.find((t) => t.slug === slug);

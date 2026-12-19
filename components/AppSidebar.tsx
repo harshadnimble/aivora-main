@@ -5,6 +5,7 @@ import {
   ChevronRight,
   CreditCard,
   FileText,
+  Film,
   LayoutGrid,
   LogIn,
   ShieldCheck,
@@ -107,6 +108,15 @@ export function AppSidebar({
           >
             <FileText className="h-4 w-4 shrink-0" />
             {!compact && <span>PDF Suite</span>}
+          </Link>
+          <Link
+            href="/tools/reelcraft-studio"
+            onClick={onCloseMobile}
+            title="Reels Editor"
+            className={navItemClass(pathname === "/tools/reelcraft-studio")}
+          >
+            <Film className="h-4 w-4 shrink-0" />
+            {!compact && <span>Reels Editor</span>}
           </Link>
           <Link
             href="/pricing"

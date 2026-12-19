@@ -2,7 +2,10 @@ import type { Category } from "@/lib/tools";
 
 export type CategoryId = Category["id"];
 
-export const POPULAR_TOOL_SLUGS = new Set<string>(["pdf-suite"]);
+export const POPULAR_TOOL_SLUGS = new Set<string>([
+  "pdf-suite",
+  "reelcraft-studio",
+]);
 
 export function isPopularTool(slug: string): boolean {
   return POPULAR_TOOL_SLUGS.has(slug);
