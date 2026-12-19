@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { cookies } from "next/headers";
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { extractRequestContext, getAppOrigin } from "@/lib/deviceParser";
 import { isEmailDeliveryConfigured, sendAdminLoginNotification } from "@/lib/emailService";
 import { logError } from "@/lib/logError";
@@ -212,24 +212,31 @@ export async function GET(req: Request) {
       authProvider: "google",
     });
     if (isEmailDeliveryConfigured()) {
-      try {
-        await sendAdminLoginNotification({
-          userEmail: user.email,
-          userName: user.full_name ?? "Not provided",
-          userId: user.id,
-          loginAtIso: event.login_at,
-          accountCreatedAtIso: user.created_at,
-          loginType,
-          loginMethod: "Google",
-          deviceType: context.deviceType,
-          browser: context.browser,
-          os: context.os,
-          location: context.location,
-          eventId: event.id,
-        });
-      } catch (err) {
-        logError("Login record email failed", err);
-      }
+      after(async () => {
+        try {
+          await sendAdminLoginNotification({
+            userEmail: user.email,
+            userName: user.full_name ?? "Not provided",
+            userId: user.id,
+            loginAtIso: event.login_at,
+            accountCreatedAtIso: user.created_at,
+            loginType,
+            loginMethod: "Google",
+            deviceType: context.deviceType,
+            browser: context.browser,
+            os: context.os,
+            location: context.location,
+            eventId: event.id,
+          });
+        } catch (err) {
+          logError("Login record email failed", err);
+        }
+      });
+    } else {
+      logError(
+        "Admin login notification skipped (email delivery not configured)",
+        new Error("Missing SMTP_PASS or RESEND_API_KEY"),
+      );
     }
     const { token } = await signSessionToken({
       userId: user.id,

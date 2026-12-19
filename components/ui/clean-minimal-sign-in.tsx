@@ -5,9 +5,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
+  ArrowRight,
   CheckCircle2,
+  KeyRound,
   Loader2,
   LogOut,
+  Mail,
+  RotateCcw,
   X,
 } from "lucide-react";
 import {
@@ -31,36 +35,22 @@ function AivoraMark() {
         fill="none"
         aria-hidden="true"
       >
-        <defs>
-          <linearGradient
-            id="aivora-grad"
-            x1="2"
-            y1="26"
-            x2="26"
-            y2="2"
-            gradientUnits="userSpaceOnUse"
-          >
-            <stop offset="0%" stopColor="#ec4899" />
-            <stop offset="50%" stopColor="#8b5cf6" />
-            <stop offset="100%" stopColor="#38bdf8" />
-          </linearGradient>
-        </defs>
         <path
           d="M14 4.5C15.8 4.5 17.2 6.2 18.8 9.2L22.5 16.2C23.8 18.7 22.8 21.8 20.1 22.5C17.8 23.1 15.8 21.5 14 20.4C12.2 21.5 10.2 23.1 7.9 22.5C5.2 21.8 4.2 18.7 5.5 16.2L9.2 9.2C10.8 6.2 12.2 4.5 14 4.5Z"
-          stroke="url(#aivora-grad)"
+          stroke="#D9F238"
           strokeWidth="2.4"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
         <path
           d="M9.6 15.6C11.4 14.3 16.6 14.3 18.4 15.6"
-          stroke="url(#aivora-grad)"
+          stroke="#D9F238"
           strokeWidth="2.2"
           strokeLinecap="round"
         />
       </svg>
-      <span className="text-xl font-semibold tracking-tight text-[#1c1a16]">
-        Aivora
+      <span className="text-xl font-bold tracking-[0.04em] text-[#F5F5F5]">
+        AIVORA
       </span>
     </Link>
   );
@@ -91,9 +81,15 @@ function GoogleIcon() {
 
 const SignIn2 = () => {
   const router = useRouter();
+  const [step, setStep] = useState<"email" | "otp">("email");
+  const [email, setEmail] = useState("");
+  const [maskedEmail, setMaskedEmail] = useState("");
+  const [otp, setOtp] = useState("");
+  const [cooldown, setCooldown] = useState(0);
   const [loading, setLoading] = useState(false);
   const [gmailLoading, setGmailLoading] = useState(false);
   const [error, setError] = useState("");
+  const [info, setInfo] = useState("");
   const [showTerms, setShowTerms] = useState(false);
   const [session, setSession] = useState<UserSession | null>(null);
   const [redirectPath, setRedirectPath] = useState("/");
@@ -105,7 +101,11 @@ const SignIn2 = () => {
 
     const params = new URLSearchParams(window.location.search);
     const redirectParam = params.get("redirect");
-    if (redirectParam && redirectParam.startsWith("/") && !redirectParam.startsWith("//")) {
+    if (
+      redirectParam &&
+      redirectParam.startsWith("/") &&
+      !redirectParam.startsWith("//")
+    ) {
       setRedirectPath(redirectParam);
     }
 
@@ -113,15 +113,15 @@ const SignIn2 = () => {
     if (oauthErr) {
       const errorMessages: Record<string, string> = {
         google_not_configured:
-          "Google sign-in is not configured yet. Please contact the site administrator.",
-        google_cancelled: "Gmail sign-in was cancelled.",
+          "Google sign-in is not configured yet. Please sign in with Email OTP or configure Google OAuth.",
+        google_cancelled: "Google sign-in was cancelled.",
         google_invalid_state:
-          "Gmail sign-in session expired. Please try again.",
+          "Google sign-in session expired. Please try again.",
         google_unverified_email:
           "Your Google account email must be verified to sign in.",
-        google_failed: "Could not complete Gmail sign-in. Please try again.",
+        google_failed: "Could not complete Google sign-in. Please try again.",
       };
-      setError(errorMessages[oauthErr] ?? "Gmail sign-in failed.");
+      setError(errorMessages[oauthErr] ?? "Google sign-in failed.");
     }
 
     window.addEventListener(AUTH_EVENT, sync);
@@ -132,11 +132,22 @@ const SignIn2 = () => {
     };
   }, []);
 
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [cooldown]);
+
   async function handleSwitchAccount() {
     setLoading(true);
     await signOutSession();
     setSession(null);
+    setStep("email");
+    setOtp("");
     setError("");
+    setInfo("");
     setLoading(false);
   }
 
@@ -146,54 +157,142 @@ const SignIn2 = () => {
     window.location.href = `/api/auth/google?redirect=${encodeURIComponent(redirectPath)}`;
   }
 
+  async function requestOtp(e?: React.FormEvent) {
+    e?.preventDefault();
+    const cleaned = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleaned)) {
+      setError("Please enter a valid email address.");
+      return;
+    }
+
+    setError("");
+    setInfo("");
+    setLoading(true);
+    try {
+      const res = await fetch("/api/auth/send-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: cleaned }),
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        maskedEmail?: string;
+        resendCooldownSeconds?: number;
+        retryAfterSeconds?: number;
+      };
+      if (!res.ok) {
+        if (json.retryAfterSeconds) setCooldown(json.retryAfterSeconds);
+        setError(json.error || "Could not send verification code.");
+        return;
+      }
+      setMaskedEmail(json.maskedEmail || cleaned);
+      setStep("otp");
+      setOtp("");
+      setCooldown(json.resendCooldownSeconds ?? 60);
+      setInfo("A 6-digit verification code has been sent to your email.");
+    } catch {
+      setError("Network error requesting verification code.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function verifyOtp(e: React.FormEvent) {
+    e.preventDefault();
+    const code = otp.replace(/\s+/g, "").trim();
+    if (!/^\d{6}$/.test(code)) {
+      setError("Please enter the 6-digit verification code.");
+      return;
+    }
+
+    setError("");
+    setInfo("");
+    setLoading(true);
+    try {
+      const res = await fetch("/api/auth/verify-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim().toLowerCase(), otp: code }),
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        error?: string;
+      };
+      if (!res.ok) {
+        setError(json.error || "Verification failed. Please try again.");
+        return;
+      }
+      await syncServerSession();
+      router.push(redirectPath);
+      router.refresh();
+    } catch {
+      setError("Network error verifying code. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
   if (session) {
     return (
       <div className="aivora-signin">
         <section className="signin-art" aria-label="Aivora creative workspace">
-          <Link href="/" className="signin-back"><ArrowLeft className="h-4 w-4" /> Back to home</Link>
-          <div className="signin-art-copy"><span className="signin-art-kicker">AIVORA CREATIVE STUDIO</span><h2>Make room<br />for your next<br /><em>big idea.</em></h2><p>Thoughtful AI tools for the work you imagine.</p></div>
-          <span className="signin-art-caption">Create with clarity. Move with purpose.</span>
+          <Link href="/" className="signin-back">
+            <ArrowLeft className="h-4 w-4" /> Back to home
+          </Link>
+          <div className="signin-art-copy">
+            <span className="signin-art-kicker">AIVORA WORKSPACE</span>
+            <h2>
+              Make room
+              <br />
+              for your next
+              <br />
+              <em>big idea.</em>
+            </h2>
+            <p>One focused workspace for the work ahead.</p>
+          </div>
+          <span className="signin-art-caption">
+            Create with clarity. Move with purpose.
+          </span>
         </section>
         <div className="signin-form-side">
-        <div className="signin-panel signin-panel-success">
-          <AivoraMark />
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
-            <CheckCircle2 className="h-6 w-6" />
-          </div>
-          <h2 className="mb-1.5 text-2xl font-bold tracking-tight">
-            Signed in
-          </h2>
-          <p className="mb-6 text-sm text-[#6b665f]">
-            Verified account:{" "}
-            <span className="font-medium text-[#1c1a16]">{session.email}</span>
-          </p>
+          <div className="signin-panel signin-panel-success">
+            <AivoraMark />
+            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-[#35C98A]/30 bg-[#35C98A]/10 text-[#35C98A]">
+              <CheckCircle2 className="h-6 w-6" />
+            </div>
+            <h2 className="mb-1.5 text-2xl font-bold tracking-tight">
+              Signed in
+            </h2>
+            <p className="mb-6 text-sm text-[#A1A1AA]">
+              Verified account:{" "}
+              <span className="font-medium text-[#F5F5F5]">{session.email}</span>
+            </p>
 
-          <div className="flex flex-col gap-2.5">
-            <Link
-              href={redirectPath}
-              className="w-full rounded-xl bg-gradient-to-b from-[#23284a] to-[#171b36] py-3 text-sm font-semibold text-white shadow-sm transition hover:brightness-110"
-            >
-              Go to workspace
-            </Link>
-            {session.role === "admin" && (
+            <div className="flex flex-col gap-2.5">
               <Link
-                href="/admin"
-                className="w-full rounded-xl border border-[#e0dbd1] bg-[#faf8f4] py-2.5 text-sm font-medium text-[#1c1a16] transition hover:bg-[#f2eee6]"
+                href={redirectPath}
+                className="inline-flex h-11 w-full items-center justify-center rounded-xl bg-[#D9F238] text-sm font-semibold text-[#17191B] transition hover:bg-[#CBE52D]"
               >
-                Open Admin Dashboard
+                Go to workspace
               </Link>
-            )}
-            <button
-              type="button"
-              disabled={loading}
-              onClick={handleSwitchAccount}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#e0dbd1] bg-white py-2.5 text-sm font-medium text-[#1c1a16] transition hover:bg-black/[0.03] disabled:opacity-60"
-            >
-              <LogOut className="h-4 w-4 text-[#6b665f]" />
-              Sign in as another user
-            </button>
+              {session.role === "admin" && (
+                <Link
+                  href="/admin"
+                  className="inline-flex h-10 w-full items-center justify-center rounded-xl border border-[#303336] bg-[#141618] text-sm font-medium text-[#F5F5F5] transition hover:bg-[#282B2E]"
+                >
+                  Open Admin Dashboard
+                </Link>
+              )}
+              <button
+                type="button"
+                disabled={loading}
+                onClick={handleSwitchAccount}
+                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-[#303336] bg-[#202326] text-sm font-medium text-[#A1A1AA] transition hover:bg-[#282B2E] hover:text-[#F5F5F5] disabled:opacity-60"
+              >
+                <LogOut className="h-4 w-4" />
+                Sign in as another user
+              </button>
+            </div>
           </div>
-        </div>
         </div>
       </div>
     );
@@ -202,53 +301,221 @@ const SignIn2 = () => {
   return (
     <div className="aivora-signin">
       <section className="signin-art" aria-label="Aivora creative workspace">
-        <Link href="/" className="signin-back"><ArrowLeft className="h-4 w-4" /> Back to home</Link>
-        <div className="signin-art-copy"><span className="signin-art-kicker">AIVORA CREATIVE STUDIO</span><h2>Make room<br />for your next<br /><em>big idea.</em></h2><p>Thoughtful AI tools for the work you imagine.</p></div>
-        <span className="signin-art-caption">Create with clarity. Move with purpose.</span>
+        <Link href="/" className="signin-back">
+          <ArrowLeft className="h-4 w-4" /> Back to home
+        </Link>
+        <div className="signin-art-copy">
+          <span className="signin-art-kicker">AIVORA WORKSPACE</span>
+          <h2>
+            Make room
+            <br />
+            for your next
+            <br />
+            <em>big idea.</em>
+          </h2>
+          <p>One focused workspace for the work ahead.</p>
+        </div>
+        <span className="signin-art-caption">
+          Create with clarity. Move with purpose.
+        </span>
       </section>
+
       <div className="signin-form-side">
-      <div className="signin-panel">
-        <AivoraMark />
+        <div className="signin-panel">
+          <AivoraMark />
 
-        <h1 className="text-center text-[26px] font-bold tracking-tight text-[#1c1a16]">
-          Welcome back
-        </h1>
-        <p className="mt-1.5 text-center text-sm text-[#6b665f]">
-          Sign in to continue to your workspace
-        </p>
+          {step === "email" ? (
+            <>
+              <h1 className="text-center text-[26px] font-bold tracking-tight text-[#F5F5F5]">
+                Welcome back
+              </h1>
+              <p className="mt-1.5 text-center text-sm text-[#A1A1AA]">
+                Sign in with your email OTP or Google account
+              </p>
 
-        <button
-          type="button"
-          disabled={loading || gmailLoading}
-          onClick={handleOpenWithGmail}
-          className="mt-6 flex w-full items-center justify-center gap-2.5 rounded-xl border border-[#dcd7cd] bg-white px-4 py-3 text-sm font-medium text-[#1c1a16] shadow-[0_1px_2px_rgba(28,26,22,0.04)] transition hover:bg-[#faf8f4] disabled:opacity-60"
-        >
-          {gmailLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <GoogleIcon />}
-          <span>{gmailLoading ? "Connecting to Google…" : "Continue with Gmail"}</span>
-        </button>
+              <button
+                type="button"
+                disabled={loading || gmailLoading}
+                onClick={handleOpenWithGmail}
+                className="signin-google mt-6 flex h-11 w-full items-center justify-center gap-2.5 rounded-xl border border-[#303336] bg-[#141618] px-4 text-sm font-medium text-[#F5F5F5] transition hover:border-[#3E4246] hover:bg-[#282B2E] disabled:opacity-60"
+              >
+                {gmailLoading ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <GoogleIcon />
+                )}
+                <span>
+                  {gmailLoading
+                    ? "Connecting to Google…"
+                    : "Continue with Google"}
+                </span>
+              </button>
 
-        {error && (
-          <p role="alert" className="mt-4 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 ring-1 ring-rose-100">
-            {error}
+              <div className="my-5 flex items-center gap-3">
+                <div className="h-px flex-1 bg-[#303336]" />
+                <span className="text-[11px] font-medium uppercase tracking-wider text-[#71717A]">
+                  or email OTP
+                </span>
+                <div className="h-px flex-1 bg-[#303336]" />
+              </div>
+
+              <form onSubmit={requestOtp} className="space-y-3.5">
+                <div>
+                  <label
+                    htmlFor="signin-email"
+                    className="mb-1.5 block text-xs font-medium text-[#A1A1AA]"
+                  >
+                    Email address
+                  </label>
+                  <div className="relative">
+                    <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#71717A]" />
+                    <input
+                      id="signin-email"
+                      type="email"
+                      required
+                      autoComplete="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="you@domain.com"
+                      className="h-11 w-full rounded-xl border border-[#303336] bg-[#141618] pl-9 pr-3 text-sm text-[#F5F5F5] placeholder:text-[#71717A] focus:border-[#D9F238] focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={loading || gmailLoading}
+                  className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#D9F238] text-sm font-semibold text-[#17191B] transition hover:bg-[#CBE52D] disabled:opacity-60"
+                >
+                  {loading ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Sending OTP…
+                    </>
+                  ) : (
+                    <>
+                      <span>Continue</span>
+                      <ArrowRight className="h-4 w-4" />
+                    </>
+                  )}
+                </button>
+              </form>
+            </>
+          ) : (
+            <>
+              <h1 className="text-center text-[24px] font-bold tracking-tight text-[#F5F5F5]">
+                Enter verification code
+              </h1>
+              <p className="mt-1.5 text-center text-sm text-[#A1A1AA]">
+                Code sent to{" "}
+                <span className="font-medium text-[#F5F5F5]">
+                  {maskedEmail}
+                </span>
+              </p>
+
+              <form onSubmit={verifyOtp} className="mt-6 space-y-4">
+                <div>
+                  <label
+                    htmlFor="signin-otp"
+                    className="mb-1.5 block text-xs font-medium text-[#A1A1AA]"
+                  >
+                    6-digit code
+                  </label>
+                  <div className="relative">
+                    <KeyRound className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#71717A]" />
+                    <input
+                      id="signin-otp"
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      maxLength={6}
+                      required
+                      autoFocus
+                      value={otp}
+                      onChange={(e) =>
+                        setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))
+                      }
+                      placeholder="000000"
+                      className="h-12 w-full rounded-xl border border-[#303336] bg-[#141618] pl-9 pr-3 text-center font-mono text-lg tracking-[0.35em] text-[#F5F5F5] placeholder:tracking-normal placeholder:text-[#71717A] focus:border-[#D9F238] focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={loading || otp.length !== 6}
+                  className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#D9F238] text-sm font-semibold text-[#17191B] transition hover:bg-[#CBE52D] disabled:opacity-60"
+                >
+                  {loading ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Verifying…
+                    </>
+                  ) : (
+                    "Verify & sign in"
+                  )}
+                </button>
+              </form>
+
+              <div className="mt-4 flex items-center justify-between gap-2 text-xs">
+                <button
+                  type="button"
+                  disabled={loading || cooldown > 0}
+                  onClick={() => void requestOtp()}
+                  className="inline-flex items-center gap-1.5 font-medium text-[#D9F238] hover:underline disabled:text-[#71717A] disabled:no-underline"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  {cooldown > 0 ? `Resend in ${cooldown}s` : "Resend OTP"}
+                </button>
+
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => {
+                    setStep("email");
+                    setOtp("");
+                    setError("");
+                    setInfo("");
+                  }}
+                  className="font-medium text-[#A1A1AA] hover:text-[#F5F5F5]"
+                >
+                  Change email
+                </button>
+              </div>
+            </>
+          )}
+
+          {info && !error && (
+            <p className="mt-4 rounded-xl border border-[#35C98A]/30 bg-[#35C98A]/10 px-3 py-2 text-xs text-[#35C98A]">
+              {info}
+            </p>
+          )}
+
+          {error && (
+            <p
+              role="alert"
+              className="mt-4 rounded-xl border border-[#F16C6C]/30 bg-[#F16C6C]/10 px-3 py-2 text-xs text-[#F16C6C]"
+            >
+              {error}
+            </p>
+          )}
+
+          <p className="mt-6 text-center text-xs text-[#71717A]">
+            By continuing, you agree to our{" "}
+            <button
+              type="button"
+              onClick={() => setShowTerms(true)}
+              className="underline underline-offset-2 hover:text-[#F5F5F5]"
+            >
+              Terms of Service
+            </button>
           </p>
-        )}
-
-        <p className="mt-6 text-center text-xs text-[#76716a]">
-          By continuing, you agree to our{" "}
-          <button
-            type="button"
-            onClick={() => setShowTerms(true)}
-            className="underline underline-offset-2 hover:text-[#1c1a16]"
-          >
-            Terms of Service
-          </button>
-        </p>
-      </div>
+        </div>
       </div>
 
       {showTerms && (
         <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/30 p-4 backdrop-blur-sm animate-fade-in"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm animate-fade-in"
           onClick={() => setShowTerms(false)}
         >
           <div
@@ -259,23 +526,23 @@ const SignIn2 = () => {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-3 flex items-center justify-between">
-              <h2 className="font-display text-lg font-semibold text-[#1c1a16]">
+              <h2 className="text-lg font-semibold text-[#F5F5F5]">
                 Terms &amp; Security Notice
               </h2>
               <button
                 type="button"
                 onClick={() => setShowTerms(false)}
                 aria-label="Close"
-                className="grid h-8 w-8 place-items-center rounded-lg text-[#6b665f] hover:bg-black/5"
+                className="grid h-8 w-8 place-items-center rounded-lg text-[#A1A1AA] hover:bg-[#282B2E] hover:text-[#F5F5F5]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <p className="text-sm leading-relaxed text-[#6b665f]">
-              Sign in securely with your Google account. For account security
-              and audit protection, we record login timestamps and basic device
-              metadata (device type, browser, OS, and approximate region) and
-              notify the administrator upon successful sign-in.
+            <p className="text-sm leading-relaxed text-[#A1A1AA]">
+              Sign in securely with Email OTP or your Google account. For account
+              security and audit protection, we record login timestamps and basic
+              device metadata (device type, browser, OS, and approximate region)
+              and notify the administrator upon successful sign-in.
             </p>
           </div>
         </div>

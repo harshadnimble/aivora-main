@@ -8,6 +8,13 @@ import {
 export async function middleware(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
 
+  // The tool catalog and browser-based tools are public. Only account and
+  // admin pages require a signed-in session; keep auth configuration from
+  // blocking visitors from opening free tools.
+  if (!pathname.startsWith("/account") && !pathname.startsWith("/admin")) {
+    return NextResponse.next();
+  }
+
   const token = req.cookies.get(SESSION_COOKIE)?.value;
   let session = null;
   try {
@@ -36,5 +43,5 @@ export async function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!login|api|_next/static|_next/image|favicon.ico).*)"],
+  matcher: ["/account/:path*", "/admin/:path*"],
 };

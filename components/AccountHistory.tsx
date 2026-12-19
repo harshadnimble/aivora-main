@@ -85,7 +85,7 @@ export default function AccountHistory() {
         <button
           type="button"
           onClick={handleLogout}
-          className="inline-flex items-center justify-center gap-2 rounded-xl border border-[var(--border-strong)] bg-white px-4 py-2 text-sm font-medium text-[var(--ink)] transition hover:bg-rose-50 hover:text-rose-700"
+          className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#303336] bg-[#141618] px-4 py-2 text-sm font-medium text-[#F5F5F5] transition hover:border-[#F16C6C]/40 hover:bg-[#F16C6C]/10 hover:text-[#F16C6C]"
         >
           <LogOut className="h-4 w-4" />
           Sign out

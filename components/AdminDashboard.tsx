@@ -56,6 +56,15 @@ interface AdminActivityRow {
   status: "success" | "failed";
 }
 
+interface OverviewDiagnostics {
+  storageMode: "supabase" | "local";
+  emailConfigured: boolean;
+  emailProvider: "resend" | "smtp" | "none";
+  googleConfigured: boolean;
+  adminEmail: string;
+  missingEnvVars: string[];
+}
+
 interface OverviewResponse {
   stats: AdminStats;
   users: AdminUserRow[];
@@ -66,6 +75,7 @@ interface OverviewResponse {
   pageSize: number;
   selectedUser: AdminUserRow | null;
   selectedUserHistory: AdminActivityRow[];
+  diagnostics?: OverviewDiagnostics;
 }
 
 function formatDateTime(iso: string | null): string {
@@ -197,7 +207,7 @@ export default function AdminDashboard() {
             type="button"
             onClick={() => void load()}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-white px-3.5 py-2 text-sm font-medium text-[var(--ink)] transition hover:bg-black/[0.03] disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#303336] bg-[#202326] px-3.5 py-2 text-sm font-medium text-[#F5F5F5] transition hover:border-[#3E4246] hover:bg-[#282B2E] disabled:opacity-60"
           >
             <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
             Refresh
@@ -215,11 +225,51 @@ export default function AdminDashboard() {
       {error && (
         <div
           role="alert"
-          className="rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700 ring-1 ring-rose-200"
+          className="rounded-xl border border-[#F16C6C]/30 bg-[#F16C6C]/10 px-4 py-3 text-sm text-[#F16C6C]"
         >
           {error}
         </div>
       )}
+
+      {data?.diagnostics &&
+        (!data.diagnostics.emailConfigured ||
+          data.diagnostics.storageMode !== "supabase") && (
+          <div className="rounded-[14px] border border-[#D9F238]/30 bg-[#202326] p-4 sm:p-5">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div className="space-y-1">
+                <p className="text-[13px] font-semibold text-[#D9F238]">
+                  Server Delivery &amp; Storage Diagnostics
+                </p>
+                <p className="text-[13px] text-[#A1A1AA]">
+                  Email OTP &amp; Admin Alert provider:{" "}
+                  <span className="font-medium text-[#F5F5F5]">
+                    {data.diagnostics.emailConfigured
+                      ? data.diagnostics.emailProvider.toUpperCase()
+                      : "Not configured (visitors cannot receive OTP emails yet)"}
+                  </span>{" "}
+                  · Database:{" "}
+                  <span className="font-medium text-[#F5F5F5]">
+                    {data.diagnostics.storageMode === "supabase"
+                      ? "Supabase Postgres"
+                      : "Local JSON store (.data/codepalette-auth.json)"}
+                  </span>{" "}
+                  · Alert recipient:{" "}
+                  <span className="font-medium text-[#F5F5F5]">
+                    {data.diagnostics.adminEmail}
+                  </span>
+                </p>
+                {data.diagnostics.missingEnvVars.length > 0 && (
+                  <p className="text-[12px] text-[#71717A]">
+                    Unset environment variables:{" "}
+                    <span className="font-mono text-[#A1A1AA]">
+                      {data.diagnostics.missingEnvVars.join(", ")}
+                    </span>
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
 
       {/* Overview cards */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
@@ -390,7 +440,7 @@ export default function AdminDashboard() {
                         <span>
                           <span className="block">{u.full_name || u.email}</span>
                           {u.full_name && <span className="block text-xs font-normal text-[var(--muted)]">{u.email}</span>}
-                          {u.role === "admin" && <span className="ml-1 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-emerald-700 ring-1 ring-emerald-200">Admin</span>}
+                          {u.role === "admin" && <span className="ml-1 rounded border border-[#D9F238]/30 bg-[#D9F238]/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-[#D9F238]">Admin</span>}
                         </span>
                       </div>
                     </td>
@@ -408,10 +458,10 @@ export default function AdminDashboard() {
                     </td>
                     <td className="px-4 py-3.5">
                       <span
-                        className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                        className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${
                           u.account_status === "active"
-                            ? "bg-emerald-50 text-emerald-700"
-                            : "bg-rose-50 text-rose-700"
+                            ? "border-[#35C98A]/30 bg-[#35C98A]/10 text-[#35C98A]"
+                            : "border-[#F16C6C]/30 bg-[#F16C6C]/10 text-[#F16C6C]"
                         }`}
                       >
                         {u.account_status}
@@ -428,7 +478,7 @@ export default function AdminDashboard() {
                     </td>
                     <td className="px-5 py-3.5 text-right">
                       {u.role === "admin" ? <span className="text-xs text-[var(--faint)]">Protected</span> : (
-                        <button type="button" disabled={updatingUserId === u.id} onClick={() => void setAccountStatus(u)} className={`rounded-lg border px-2.5 py-1 text-xs font-medium disabled:opacity-50 ${u.account_status === "active" ? "border-rose-200 text-rose-700 hover:bg-rose-50" : "border-emerald-200 text-emerald-700 hover:bg-emerald-50"}`}>
+                        <button type="button" disabled={updatingUserId === u.id} onClick={() => void setAccountStatus(u)} className={`rounded-lg border px-2.5 py-1 text-xs font-medium disabled:opacity-50 ${u.account_status === "active" ? "border-[#F16C6C]/30 text-[#F16C6C] hover:bg-[#F16C6C]/10" : "border-[#35C98A]/30 text-[#35C98A] hover:bg-[#35C98A]/10"}`}>
                           {updatingUserId === u.id ? "Saving…" : u.account_status === "active" ? "Disable" : "Reactivate"}
                         </button>
                       )}
@@ -580,7 +630,7 @@ export default function AdminDashboard() {
                 type="button"
                 onClick={() => setSelectedUserId("")}
                 aria-label="Close"
-                className="grid h-8 w-8 place-items-center rounded-lg text-[var(--muted)] hover:bg-black/5"
+                className="grid h-8 w-8 place-items-center rounded-lg text-[#A1A1AA] hover:bg-[#282B2E] hover:text-[#F5F5F5]"
               >
                 <X className="h-4 w-4" />
               </button>

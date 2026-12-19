@@ -50,8 +50,8 @@ export default function PricingSection() {
           </Link>
         </article>
 
-        <article className="card flex flex-col bg-white/70 p-5 sm:p-6">
-          <span className="grid h-10 w-10 place-items-center rounded-xl bg-black/[0.04] text-[var(--ink)]">
+        <article className="card flex flex-col p-5 sm:p-6">
+          <span className="grid h-10 w-10 place-items-center rounded-xl border border-[#303336] bg-[#141618] text-[#F5F5F5]">
             <KeyRound className="h-5 w-5" />
           </span>
           <h3 className="mt-4 text-lg font-semibold">Your AI provider</h3>

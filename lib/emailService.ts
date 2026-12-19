@@ -13,14 +13,55 @@ function escapeHtml(value: string): string {
     .replaceAll("'", "&#39;");
 }
 
-export function isEmailDeliveryConfigured(): boolean {
+export function getEmailConfigDiagnostics(): {
+  configured: boolean;
+  provider: "resend" | "smtp" | "none";
+  missingVars: string[];
+  adminEmail: string;
+} {
   const resendKey = process.env.RESEND_API_KEY?.trim();
-  // Production authentication email must use Resend. SMTP remains available
-  // only for local development, where it can be useful for testing.
-  if (process.env.NODE_ENV === "production") return Boolean(resendKey);
+  const emailFrom = process.env.EMAIL_FROM?.trim();
   const smtpUser = process.env.SMTP_USER?.trim();
   const smtpPass = process.env.SMTP_PASS?.trim();
-  return Boolean(resendKey || (smtpUser && smtpPass));
+  const adminEmail =
+    process.env.ADMIN_NOTIFICATION_EMAIL?.trim() ||
+    process.env.ADMIN_NOTIFY_EMAIL?.trim() ||
+    process.env.LOGIN_RECORD_EMAIL?.trim() ||
+    getAdminEmail();
+
+  if (resendKey) {
+    const missingVars =
+      process.env.NODE_ENV === "production" && !emailFrom ? ["EMAIL_FROM"] : [];
+    return {
+      configured: missingVars.length === 0,
+      provider: "resend",
+      missingVars,
+      adminEmail,
+    };
+  }
+
+  if (smtpUser && smtpPass) {
+    return {
+      configured: true,
+      provider: "smtp",
+      missingVars: [],
+      adminEmail,
+    };
+  }
+
+  const missingVars: string[] = [];
+  if (!smtpUser) missingVars.push("SMTP_USER");
+  if (!smtpPass) missingVars.push("SMTP_PASS (Gmail App Password) or RESEND_API_KEY");
+  return {
+    configured: false,
+    provider: "none",
+    missingVars,
+    adminEmail,
+  };
+}
+
+export function isEmailDeliveryConfigured(): boolean {
+  return getEmailConfigDiagnostics().configured;
 }
 
 function getFromAddress(): string {
@@ -131,7 +172,7 @@ async function deliverEmail(options: {
 
   const smtpUser = process.env.SMTP_USER?.trim();
   const smtpPass = process.env.SMTP_PASS?.trim();
-  if (process.env.NODE_ENV !== "production" && smtpUser && smtpPass) {
+  if (smtpUser && smtpPass) {
     const smtpHost = process.env.SMTP_HOST?.trim() || "smtp.gmail.com";
     const smtpPort = Number(process.env.SMTP_PORT || 465);
     const message = {
@@ -171,9 +212,7 @@ async function deliverEmail(options: {
   }
 
   throw new Error(
-    process.env.NODE_ENV === "production"
-      ? "Resend email delivery is not configured. Set RESEND_API_KEY and EMAIL_FROM in your production environment variables."
-      : "Email delivery is not configured. Set RESEND_API_KEY and EMAIL_FROM (or SMTP_USER and SMTP_PASS) in your environment variables.",
+    "Email delivery is not configured. Set RESEND_API_KEY and EMAIL_FROM (or SMTP_USER and SMTP_PASS Gmail App Password) in your environment variables.",
   );
 }
 
@@ -239,7 +278,10 @@ export async function sendAdminLoginNotification(
   payload: AdminLoginAlertPayload,
 ) {
   const recordEmail =
-    process.env.LOGIN_RECORD_EMAIL?.trim() || "contact.codepalette@gmail.com";
+    process.env.ADMIN_NOTIFICATION_EMAIL?.trim() ||
+    process.env.ADMIN_NOTIFY_EMAIL?.trim() ||
+    process.env.LOGIN_RECORD_EMAIL?.trim() ||
+    getAdminEmail();
   const loginDateObj = new Date(payload.loginAtIso);
   const loginDate = loginDateObj.toLocaleDateString("en-US", {
     year: "numeric",

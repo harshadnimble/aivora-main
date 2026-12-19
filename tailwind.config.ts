@@ -13,6 +13,21 @@ const config: Config = {
       colors: {
         background: "var(--background)",
         foreground: "var(--foreground)",
+        sidebar: "#141618",
+        surface: {
+          DEFAULT: "#202326",
+          hover: "#282B2E",
+        },
+        aivora: {
+          bg: "#17191B",
+          sidebar: "#141618",
+          card: "#202326",
+          hover: "#282B2E",
+          border: "#303336",
+          accent: "#D9F238",
+          success: "#35C98A",
+          error: "#F16C6C",
+        },
         card: {
           DEFAULT: "var(--card)",
           foreground: "var(--card-foreground)",
@@ -51,8 +66,8 @@ const config: Config = {
           "0 4px 12px rgba(28, 26, 22, 0.05), 0 24px 48px -18px rgba(28, 26, 22, 0.16)",
       },
       fontFamily: {
-        sans: ["var(--font-sans)", "system-ui", "sans-serif"],
-        display: ["var(--font-display)", "Georgia", "serif"],
+        sans: ["var(--font-sans)", "Inter", "system-ui", "sans-serif"],
+        display: ["var(--font-sans)", "Inter", "system-ui", "sans-serif"],
       },
       keyframes: {
         "fade-up": {

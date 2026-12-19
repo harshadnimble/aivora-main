@@ -40,19 +40,19 @@ export default function ApiKeyManager() {
     <>
       <button
         onClick={openModal}
-        className="inline-flex items-center gap-2 rounded-xl border border-[var(--border-strong)] bg-white px-3 py-2 text-sm font-medium text-[var(--ink)] transition-colors hover:bg-black/[0.03]"
+        className="inline-flex h-9 items-center gap-2 rounded-xl border border-[#303336] bg-[#202326] px-3 text-[13px] font-medium text-[#F5F5F5] transition-colors hover:border-[#3E4246] hover:bg-[#282B2E]"
       >
-        <KeyRound className="h-4 w-4 text-[var(--muted)]" strokeWidth={1.75} />
+        <KeyRound className="h-4 w-4 text-[#A1A1AA]" strokeWidth={1.75} />
         <span className="hidden sm:inline">API key</span>
         <span
-          className={`h-1.5 w-1.5 rounded-full ${hasKey ? "bg-emerald-500" : "bg-amber-500"}`}
+          className={`h-1.5 w-1.5 rounded-full ${hasKey ? "bg-[#35C98A]" : "bg-[#D9F238]"}`}
           title={hasKey ? "Key set" : "No key yet"}
         />
       </button>
 
       {open && (
         <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-[var(--ink)]/30 p-4 backdrop-blur-sm animate-fade-in"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm animate-fade-in"
           onClick={() => setOpen(false)}
         >
           <div
@@ -60,13 +60,13 @@ export default function ApiKeyManager() {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-1 flex items-center justify-between">
-              <h2 className="font-display flex items-center gap-2 text-xl font-semibold">
-                <KeyRound className="h-5 w-5 text-[var(--accent)]" strokeWidth={1.75} />
+              <h2 className="flex items-center gap-2 text-[18px] font-semibold text-[#F5F5F5]">
+                <KeyRound className="h-5 w-5 text-[#D9F238]" strokeWidth={1.75} />
                 Your Groq API key
               </h2>
               <button
                 onClick={() => setOpen(false)}
-                className="grid h-8 w-8 place-items-center rounded-lg text-[var(--muted)] hover:bg-black/5"
+                className="grid h-8 w-8 place-items-center rounded-lg text-[#A1A1AA] hover:bg-[#282B2E] hover:text-[#F5F5F5]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -101,7 +101,7 @@ export default function ApiKeyManager() {
               </button>
               <button
                 onClick={clear}
-                className="grid h-10 w-10 place-items-center rounded-xl border border-[var(--border-strong)] text-[var(--muted)] transition-colors hover:bg-rose-50 hover:text-rose-600"
+                className="grid h-10 w-10 place-items-center rounded-xl border border-[#303336] bg-[#141618] text-[#A1A1AA] transition-colors hover:border-[#F16C6C]/40 hover:bg-[#F16C6C]/10 hover:text-[#F16C6C]"
                 title="Remove key"
               >
                 <Trash2 className="h-4 w-4" />
@@ -112,7 +112,7 @@ export default function ApiKeyManager() {
               href="https://console.groq.com/keys"
               target="_blank"
               rel="noreferrer"
-              className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-[var(--accent)] hover:text-[var(--accent-ink)]"
+              className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-[#D9F238] hover:underline"
             >
               Get a free Groq key <ExternalLink className="h-3.5 w-3.5" />
             </a>

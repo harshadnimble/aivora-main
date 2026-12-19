@@ -255,7 +255,7 @@ export function Pricing({ onSelectTier }: PricingProps = {}) {
 
       {modalMode && (
         <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-foreground/30 p-4 backdrop-blur-sm animate-fade-in"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm animate-fade-in"
           onClick={() => setModalMode(null)}
         >
           <div
@@ -288,7 +288,7 @@ export function Pricing({ onSelectTier }: PricingProps = {}) {
                 type="button"
                 onClick={() => setModalMode(null)}
                 aria-label="Close dialog"
-                className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-black/5"
+                className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-[#282B2E] hover:text-foreground"
               >
                 <X className="size-4" />
               </button>

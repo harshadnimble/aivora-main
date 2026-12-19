@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import type { ParsedRequestContext } from "@/lib/deviceParser";
 import { isAdminEmail } from "@/lib/sessionToken";
@@ -22,21 +23,30 @@ interface LocalAuthStoreData {
   otp_challenges: LocalOtpChallenge[];
 }
 
-const DATA_DIR = path.join(process.cwd(), ".data");
-const DATA_FILE = path.join(DATA_DIR, "codepalette-auth.json");
+const WORKSPACE_DATA_DIR = path.join(process.cwd(), ".data");
+const TMP_DATA_DIR = path.join(os.tmpdir(), "codepalette-auth");
+let resolvedDataDir: string | null = null;
+
+async function getDataFilePath(): Promise<string> {
+  if (!resolvedDataDir) {
+    try {
+      await fs.mkdir(WORKSPACE_DATA_DIR, { recursive: true });
+      resolvedDataDir = WORKSPACE_DATA_DIR;
+    } catch {
+      await fs.mkdir(TMP_DATA_DIR, { recursive: true });
+      resolvedDataDir = TMP_DATA_DIR;
+    }
+  }
+  return path.join(resolvedDataDir, "codepalette-auth.json");
+}
 
 // Serialize read-modify-write cycles inside the process
 let writeChain: Promise<void> = Promise.resolve();
 
 async function readStore(): Promise<LocalAuthStoreData> {
-  // File storage is for development only; production must use Supabase.
-  if (process.env.NODE_ENV === "production") {
-    throw new Error(
-      "Supabase is not configured. Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.",
-    );
-  }
   try {
-    const raw = await fs.readFile(DATA_FILE, "utf8");
+    const filePath = await getDataFilePath();
+    const raw = await fs.readFile(filePath, "utf8");
     const parsed = JSON.parse(raw) as Partial<LocalAuthStoreData>;
     return {
       users: Array.isArray(parsed.users) ? parsed.users : [],
@@ -53,10 +63,11 @@ async function readStore(): Promise<LocalAuthStoreData> {
 }
 
 async function writeStore(data: LocalAuthStoreData): Promise<void> {
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  const tmpFile = `${DATA_FILE}.tmp.${process.pid}`;
+  const filePath = await getDataFilePath();
+  await fs.mkdir(path.dirname(filePath), { recursive: true });
+  const tmpFile = `${filePath}.tmp.${process.pid}.${Date.now()}`;
   await fs.writeFile(tmpFile, JSON.stringify(data, null, 2), "utf8");
-  await fs.rename(tmpFile, DATA_FILE);
+  await fs.rename(tmpFile, filePath);
 }
 
 function withStoreLock<T>(

@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Hanken_Grotesk, Fraunces } from "next/font/google";
+import { Inter } from "next/font/google";
 import "./globals.css";
 import Shell from "@/components/Shell";
 import JsonLd from "@/components/JsonLd";
@@ -7,15 +7,9 @@ import { resolveAiProvider } from "@/lib/aiProvider";
 import { SITE } from "@/lib/site";
 import { TOOLS } from "@/lib/tools";
 
-const sans = Hanken_Grotesk({
+const sans = Inter({
   subsets: ["latin"],
   variable: "--font-sans",
-  display: "swap",
-});
-
-const display = Fraunces({
-  subsets: ["latin"],
-  variable: "--font-display",
   display: "swap",
   weight: ["400", "500", "600", "700"],
 });
@@ -61,8 +55,8 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#faf8f4",
-  colorScheme: "light",
+  themeColor: "#17191B",
+  colorScheme: "dark",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -94,7 +88,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   };
 
   return (
-    <html lang="en" className={`${sans.variable} ${display.variable}`}>
+    <html lang="en" className={sans.variable} suppressHydrationWarning>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{var p=new URLSearchParams(window.location.search);if(p.get("embed")==="1"){var r=document.documentElement;r.dataset.embed="1";r.dataset.embedCompact=p.get("compact")==="0"?"0":"1";r.dataset.embedTheme=p.get("theme")==="light"?"light":"dark";}}catch(e){}})();`,
+          }}
+        />
+      </head>
       <body>
         <JsonLd data={websiteLd} />
         <JsonLd data={appLd} />

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireAdminSession } from "@/lib/adminAuth";
+import { getEmailConfigDiagnostics } from "@/lib/emailService";
 import { localQueryAdminOverview } from "@/lib/localAuthDb";
 import {
   getSupabaseAdmin,
@@ -38,7 +39,26 @@ export async function GET(req: Request) {
   const fromIdx = (page - 1) * pageSize;
   const toIdx = fromIdx + pageSize - 1;
 
-  if (!isSupabaseConfigured()) {
+  const emailDiag = getEmailConfigDiagnostics();
+  const googleConfigured = Boolean(
+    process.env.GOOGLE_CLIENT_ID?.trim() && process.env.GOOGLE_CLIENT_SECRET?.trim(),
+  );
+  const supabaseConfigured = isSupabaseConfigured();
+  const missingEnvVars = [
+    ...emailDiag.missingVars,
+    ...(supabaseConfigured ? [] : ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY"]),
+    ...(googleConfigured ? [] : ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"]),
+  ];
+  const diagnostics = {
+    storageMode: supabaseConfigured ? ("supabase" as const) : ("local" as const),
+    emailConfigured: emailDiag.configured,
+    emailProvider: emailDiag.provider,
+    googleConfigured,
+    adminEmail: emailDiag.adminEmail,
+    missingEnvVars,
+  };
+
+  if (!supabaseConfigured) {
     const localOverview = await localQueryAdminOverview({
       search,
       dateFrom,
@@ -49,9 +69,10 @@ export async function GET(req: Request) {
       page,
       pageSize,
     });
-    return NextResponse.json(localOverview, {
-      headers: { "Cache-Control": "no-store" },
-    });
+    return NextResponse.json(
+      { ...localOverview, diagnostics },
+      { headers: { "Cache-Control": "no-store" } },
+    );
   }
 
   const supabase = getSupabaseAdmin();
@@ -192,6 +213,7 @@ export async function GET(req: Request) {
       pageSize,
       selectedUser,
       selectedUserHistory,
+      diagnostics,
     },
     { headers: { "Cache-Control": "no-store" } },
   );
